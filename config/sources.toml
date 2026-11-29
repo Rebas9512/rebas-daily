@@ -110,9 +110,7 @@ type = "rss"
 endpoint = "https://bair.berkeley.edu/blog/feed.xml"
 content = "fulltext"
 fetch_interval_hours = 12
-enabled = false             # 2026-09-02 禁用：blog 子域整体超时一周+（08-26 首见，连败 16，
-                            # 双端复测 feed/页面均超时；berkeley 主站 200=仅博客宕机）。
-                            # 低产源（7 月以来 13 条）不值久挂；复活条件：子域恢复响应即可原样启用
+enabled = true              # 2026-11-29 复活：blog 子域恢复（09-02 因整体超时一周+禁用，11-09 有新文）
 
 [[source]]
 id = "mit-news-ai"
@@ -173,6 +171,69 @@ endpoint = "https://magazine.sebastianraschka.com/feed"
 content = "fulltext"
 fetch_interval_hours = 12
 enabled = true
+
+[[source]]
+id = "latent-space"
+board = "tech"
+name = "Latent Space (swyx)"
+type = "rss"
+endpoint = "https://latent.space/feed"
+content = "fulltext"
+fetch_interval_hours = 12
+enabled = true              # 2026-11-29 补位 r/MachineLearning + X：AI 工程一线访谈 + [AINews] 日报（汇总
+                            # Reddit/X/Discord 社区动态——Reddit 下线后的二手社区信号），~1.4 条/天
+
+[[source]]
+id = "dwarkesh"
+board = "tech"
+name = "Dwarkesh Podcast"
+type = "rss"
+endpoint = "https://www.dwarkesh.com/feed"
+content = "fulltext"
+fetch_interval_hours = 24
+enabled = true              # 2026-11-29 补位 X 一手声音（xcancel 停摆）：顶级研究者/实验室负责人长访谈全文稿，
+                            # ~1 条/周
+
+[[source]]
+id = "semianalysis"
+board = "tech"
+name = "SemiAnalysis"
+type = "rss"
+endpoint = "https://newsletter.semianalysis.com/feed"
+content = "abstract"
+fetch_interval_hours = 24
+enabled = true              # 2026-11-29 补源：AI 算力/芯片/数据中心深度分析，~2 条/周（后半常付费）
+
+[[source]]
+id = "karpathy-blog"
+board = "tech"
+name = "Andrej Karpathy (bearblog)"
+type = "rss"
+endpoint = "https://karpathy.bearblog.dev/feed/"
+content = "fulltext"
+fetch_interval_hours = 24
+enabled = true              # 2026-11-29 补位 x-karpathy（xcancel 451、nitter 410、Bluesky 自 2023 不更）：
+                            # 本人短博客，低频高影响
+
+[[source]]
+id = "karpathy-github"
+board = "tech"
+name = "Andrej Karpathy (karpathy.github.io)"
+type = "rss"
+endpoint = "https://karpathy.github.io/feed.xml"
+content = "fulltext"
+fetch_interval_hours = 48
+enabled = true              # 2026-11-29 补位 x-karpathy：长文/代码向博客（2026-02 microgpt），年更数篇
+
+[[source]]
+id = "sama-blog"
+board = "tech"
+name = "Sam Altman Blog"
+type = "rss"
+endpoint = "https://blog.samaltman.com/posts.atom"
+content = "fulltext"
+fetch_interval_hours = 24
+enabled = true              # 2026-11-29 补位 x-sama：本人博客，年更数篇但篇篇是行业事件
 
 [[source]]
 id = "hn-frontpage"
@@ -238,7 +299,19 @@ type = "gh_trending"
 endpoint = "https://github.com/trending/go?since=daily"
 content = "headline"
 fetch_interval_hours = 12
-enabled = false             # 备选：基础设施类，候选仍不足时再开
+enabled = true              # 2026-11-29 启用（原"候选仍不足时再开"）：Reddit 下线后开源候选骤减，
+                            # 本地推理工具链大量是 Go（ollama 等）
+
+[[source]]
+id = "gh-trending-cpp"
+board = "repos"
+name = "GitHub Trending（C++·日榜）"
+type = "gh_trending"
+endpoint = "https://github.com/trending/c%2B%2B?since=daily"
+content = "headline"
+fetch_interval_hours = 12
+enabled = true              # 2026-11-29 补位 r/LocalLLaMA：本地推理引擎/端侧运行时的主力语言
+                            # （首测榜上 openvino、microsoft/BitNet、sherpa-onnx）
 
 [[source]]
 id = "hn-show"
@@ -252,6 +325,34 @@ enabled = true              # ~3-5 条/天；与 trending 榜互补（发布日�
                             # 项目 URL 与 gh_trending 按 canonical 自然合并信号
 fallback_type = "rss"       # 备用通道（2026-07-09）：hnrss.org 同阈值 Show HN 流
 fallback_endpoint = "https://hnrss.org/show?points=100&count=30"
+
+[[source]]
+id = "hn-repos"
+board = "repos"
+name = "Hacker News 高分帖（开源画像预筛）"
+type = "hn_algolia"
+endpoint = "https://hn.algolia.com/api/v1/search_by_date?tags=story&numericFilters=points%3E60&hitsPerPage=100"
+content = "headline"
+fetch_interval_hours = 11   # 60+ 分帖 ~50 条/天，100 条窗口覆盖 ~2 天
+prefilter = true            # 2026-11-29 补位 r/LocalLLaMA（Reddit RSS 全站下线；该源曾独撑开源 57% 选题）：
+                            # 门槛 60 分（科技 hn-frontpage 是 150），按开源画像关键词预筛，实测 ~4-6 条/天——
+                            # AMD 版 llama.cpp 分支/Bare Metal Qwen/HF 恶意 GGUF 正是原 r/LocalLLaMA 题型；
+                            # 画像词宽（build/3D/editor）带进的泛技术帖交粗筛压
+enabled = true
+fallback_type = "rss"       # 同阈值 hnrss 流；parse_feed 对备用通道同样按画像预筛
+fallback_endpoint = "https://hnrss.org/newest?points=60&count=100"
+
+[[source]]
+id = "hn-github"
+board = "repos"
+name = "Hacker News 高分 GitHub 项目帖"
+type = "hn_algolia"
+endpoint = "https://hn.algolia.com/api/v1/search_by_date?query=github.com&restrictSearchableAttributes=url&tags=story&numericFilters=points%3E100&hitsPerPage=50"
+content = "headline"
+fetch_interval_hours = 11
+enabled = true              # 2026-11-29 补位 r/LocalLLaMA：链到 github.com 的 100+ 分帖（不限 Show HN，含第三方
+                            # 发帖的新项目/大版本），~3 条/天、全在开源画像内（含开发者工具），不预筛；
+                            # 项目 URL 与 gh_trending/hn-show/hn-repos 按 canonical 自然合并信号
 
 # —— 第二轮补测新增（2026-07-03）——
 
@@ -589,9 +690,8 @@ endpoint = "https://www.theinformation.com/feed"
 content = "headline"
 fetch_interval_hours = 6
 paywall = true
-enabled = false             # 2026-07-06 VPS 实测：CF 拦 urllib 指纹（curl 反而能过——与常见情形相反），
-                            # gnews source:/site: 索引太薄不值兜底；其独家经 TechCrunch/HN/decoder 二手进池。
-                            # 复活条件：换 curl 抓取器或非数据中心出口
+enabled = true              # 2026-11-29 复活：双端实测 200（07-06 的 CF 拦 urllib 指纹已不复现），
+                            # ~5 条/天独家标题+导语，正文靠背调"新闻调查补充"
 
 [[source]]
 id = "nyt-tech"
@@ -658,6 +758,28 @@ endpoint = "https://github.com/anthropics/claude-code/releases.atom"
 content = "fulltext"        # atom content = 完整 changelog
 fetch_interval_hours = 12
 enabled = true
+
+[[source]]
+id = "kaitchup"
+board = "repos"
+name = "The Kaitchup (Benjamin Marie)"
+type = "rss"
+endpoint = "https://kaitchup.substack.com/feed"
+content = "abstract"
+fetch_interval_hours = 24
+enabled = true              # 2026-11-29 补位 r/LocalLLaMA：开源模型量化/微调/本地部署实测（GGUF、低比特量化
+                            # 评测，正是原 r/LocalLLaMA 题型），~2.5 条/周；Substack 部分付费
+
+[[source]]
+id = "ollama-blog"
+board = "repos"
+name = "Ollama Blog"
+type = "rss"
+endpoint = "https://ollama.com/blog/rss.xml"
+content = "abstract"
+fetch_interval_hours = 24
+enabled = true              # 2026-11-29 补位 r/LocalLLaMA：本地运行头部工具官方博客（新模型支持/引擎特性），
+                            # 月更级一手发布源
 
 # ============ 财经/股票板块（Phase 2 启用） ============
 
@@ -1230,6 +1352,17 @@ fetch_interval_hours = 12
 enabled = true             # 数字产品/UX 主力（Medium 出版物），~2.5 条/天长文
 
 [[source]]
+id = "figma-blog"
+board = "design"
+name = "Figma Blog"
+type = "rss"
+endpoint = "https://www.figma.com/blog/feed/atom.xml"
+content = "abstract"
+fetch_interval_hours = 24
+enabled = true              # 2026-11-29 复活：07 月记"两个 feed 路径均 404"，现 atom.xml 双端 200
+                            # （~3 条/周：设计工具/AI 功能/Config 发布；feed 带全量历史，窗外旧文不进粗筛）
+
+[[source]]
 id = "nngroup"
 board = "design"
 name = "Nielsen Norman Group"
@@ -1453,6 +1586,17 @@ fetch_interval_hours = 6
 enabled = true              # 兜底流：基金/人事/监管新闻。注：近 14 天 127 条零入选，
                             # 主要被同题优质源压过；留作兜底观察，长期零入选可关
 
+[[source]]
+id = "aqr-gnews"
+board = "quant"
+name = "AQR / Cliff Asness (via Google News)"
+type = "gnews_rss"
+endpoint = "https://news.google.com/rss/search?q=%22Asness%22+OR+%22AQR+Capital%22+when:7d&hl=en-US&gl=US&ceid=US:en"
+content = "headline"
+fetch_interval_hours = 12
+enabled = true              # 2026-11-29 补位 x-cliffasness（xcancel 停摆）：Asness 专栏/访谈与 AQR 动向的
+                            # 媒体报道，~1 条/天
+
 # ---- 市场结构/交易产业新闻（2026-07-08 扩源：选题过度集中 hedgeweek 的对策，
 # 近 14 天入选构成 hedgeweek 12 + risknet 10 vs 其余合计 <8。三源实测日更、
 # 内容错位：MarketsMedia=交易所/成交量、Traders Magazine=专题访谈、
@@ -1501,6 +1645,28 @@ enabled = true              # 2026-07-08 扩源：周更级深度策略研究博
                             # write-up），feed 全文 ~1.7MB/3 条；Quantocracy 虽会聚合到
                             # 但仅 headline 级，直连拿全文材料，url_canonical 自动合并
 
+[[source]]
+id = "moontower"
+board = "quant"
+name = "Moontower (Kris Abdelmessih)"
+type = "rss"
+endpoint = "https://moontower.substack.com/feed"
+content = "fulltext"
+fetch_interval_hours = 24
+enabled = true              # 2026-11-29 补位 x-bennpeifert + r/quant：期权/波动率从业者视角（前 SIG 交易员），
+                            # ~3 条/周
+
+[[source]]
+id = "quantseeker"
+board = "quant"
+name = "QuantSeeker"
+type = "rss"
+endpoint = "https://www.quantseeker.com/feed"
+content = "fulltext"
+fetch_interval_hours = 24
+enabled = true              # 2026-11-29 补位 r/quant：每周量化研究综述（Weekly Research Recap，新论文导读）
+                            # + 专题，~2 条/周
+
 # ---- 备选（实测活着但低频/边缘，需要再开）----
 
 [[source]]
@@ -1532,7 +1698,7 @@ type = "rss"
 endpoint = "https://jonathankinlay.com/feed/"
 content = "fulltext"
 fetch_interval_hours = 48
-enabled = false             # 2026-05 后未更
+enabled = true              # 2026-11-29 复活：2026-09 恢复更新（此前"2026-05 后未更"），月更级
 
 [[source]]
 id = "numerai-forum"
@@ -1761,6 +1927,17 @@ content = "abstract"
 fetch_interval_hours = 24
 enabled = true
 
+[[source]]
+id = "joereis"
+board = "data"
+name = "Joe Reis"
+type = "rss"
+endpoint = "https://joereis.substack.com/feed"
+content = "fulltext"
+fetch_interval_hours = 24
+enabled = true              # 2026-11-29 补位 r/dataengineering：《Fundamentals of Data Engineering》作者，
+                            # 数据工程实践/行业观察（含年度 State of Data Engineering 调查），~1 条/周
+
 # ---- 备选（活着但停更/低频）----
 
 [[source]]
@@ -1837,12 +2014,15 @@ enabled = true              # 欧洲头部实验室，官方站无 RSS(feed.xml 
 [[source]]
 id = "gnews-sakana"
 board = "tech"
-name = "Sakana AI (via Google News)"
-type = "gnews_rss"
-endpoint = "https://news.google.com/rss/search?q=%22Sakana+AI%22+when:7d&hl=en-US&gl=US&ceid=US:en"
-content = "headline"
+name = "Sakana AI"
+type = "rss"
+endpoint = "https://sakana.ai/feed.xml"
+content = "fulltext"
 fetch_interval_hours = 12
-enabled = true              # 日本头部实验室，官方站无 RSS(rss.xml 404)
+enabled = true              # 日本头部实验室。2026-11-29 切官方 feed.xml（07 月记 rss.xml 404 才走 gnews；
+                            # feed.xml 双端 200、全文、日英混排 ~7 条/月）；id 沿用，gnews 降为备用通道
+fallback_type = "gnews_rss"
+fallback_endpoint = "https://news.google.com/rss/search?q=%22Sakana+AI%22+when:7d&hl=en-US&gl=US&ceid=US:en"
 
 [[source]]
 id = "pfn-tech"
