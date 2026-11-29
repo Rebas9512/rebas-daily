@@ -729,10 +729,12 @@ def test_paced_lane_source_parsing():
     """pace_seconds 配置加载 + 双车道分流语义（bool(pace) == paced）。"""
     from rebas.config import load_sources
 
-    sources = load_sources(enabled_only=True)
+    # 含停用源一起查：nitter 源 2026-08-27 起因 xcancel 收 X Corp 停止函全体禁用，
+    # reddit 源 2026-11-29 因 Reddit RSS 全站下线全体禁用——启用集里慢车道可以为空，
+    # 但配置不变量对停用源同样成立（复活时直接生效，不能带着错配置回来）
+    sources = load_sources(enabled_only=False)
     paced = [s for s in sources if s.pace_seconds > 0]
-    # 慢车道成员只能是限速源类型；nitter 源 2026-08-27 起因 xcancel 收 X Corp
-    # 停止函全体禁用（子集语义：禁完某一类是合法状态，出现别的类型才是错）
+    # 慢车道成员只能是限速源类型（子集语义：出现别的类型才是错）
     assert paced and {s.type for s in paced} <= {"reddit_rss", "nitter_rss"}
     assert all(s.pace_seconds >= 60 for s in paced)        # 实测限速 ~1req/min，间隔须 ≥60s
     fast = {s.type for s in sources if not s.pace_seconds}

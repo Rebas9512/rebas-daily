@@ -343,6 +343,9 @@ enabled = false             # 可用，但条目偏消费产品，噪音大，�
 # Reddit：官方 Data API 审批未下（2025-11 新政，约 2~4 周），过渡走公开 RSS 通道
 # （reddit_rss，2026-07-06 双端实测 200；无凭证 JSON 端点已全面 403）。慢车道 pace=90s。
 # API 获批后可升级 reddit_oauth 解锁得分/评论数信号与更高配额（.secrets/reddit.toml 模板已备）。
+# 2026-11-29 四源全禁：Reddit 于 r/modnews（2026-09-30）宣布 reddit.com 全部 .rss 于 11-13 下线、
+# 非自管社区"无替代"；本项目约 11-17 起 404（连败 49 轮），双端实测 top.rss / .rss / top/.rss /
+# hot/.rss / new/.rss 全 404。API 审批至今未下（reddit.toml 仍是占位符）。恢复路径只剩 reddit_oauth。
 
 [[source]]
 id = "reddit-ml"
@@ -353,7 +356,7 @@ endpoint = "https://www.reddit.com/r/MachineLearning/top.rss?t=day&limit=25"
 content = "headline"
 fetch_interval_hours = 6
 pace_seconds = 90
-enabled = true
+enabled = false            # 2026-11-29 Reddit RSS 全站下线（见段首）
 
 [[source]]
 id = "reddit-localllama"
@@ -364,7 +367,7 @@ endpoint = "https://www.reddit.com/r/LocalLLaMA/top.rss?t=day&limit=25"
 content = "headline"
 fetch_interval_hours = 6
 pace_seconds = 90
-enabled = true
+enabled = false            # 2026-11-29 Reddit RSS 全站下线（见段首）
 
 [[source]]
 id = "reddit-quant"
@@ -375,7 +378,7 @@ endpoint = "https://www.reddit.com/r/quant/top.rss?t=day&limit=25"
 content = "headline"
 fetch_interval_hours = 6
 pace_seconds = 90
-enabled = true
+enabled = false            # 2026-11-29 Reddit RSS 全站下线（见段首）
 
 [[source]]
 id = "reddit-dataeng"
@@ -386,7 +389,7 @@ endpoint = "https://www.reddit.com/r/dataengineering/top.rss?t=day&limit=25"
 content = "headline"
 fetch_interval_hours = 6
 pace_seconds = 90
-enabled = true
+enabled = false            # 2026-11-29 Reddit RSS 全站下线（见段首）
 
 # X/Twitter：官方 API 免费档读取额度不可用，付费档不划算；登录态抓取违反 ToS。
 # 2026-07-06 起走 Nitter 公共镜像（nitter.net，双端实测可用）：无需账号、零登录态风险，
