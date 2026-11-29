@@ -52,10 +52,13 @@ DEPLOY_CMD=$ROOT/scripts/deploy_site.sh
 0  20 * * *  $ROOT/scripts/cron_batch.sh 5 >> $ROOT/data/logs/batch.log 2>&1
 # 慢车道：Reddit 等严格限速源，每小时滴灌（到期才抓，独立锁不等批次长锁）
 25 *  * * *  cd $ROOT && flock -n data/paced.lock .venv/bin/rebas collect --paced >> $ROOT/data/logs/paced.log 2>&1
-0  1  1 * *  tail -c 1M $ROOT/data/logs/batch.log > /tmp/b.log && mv /tmp/b.log $ROOT/data/logs/batch.log
-0  2  1 * *  tail -c 1M $ROOT/data/logs/paced.log > /tmp/p.log && mv /tmp/p.log $ROOT/data/logs/paced.log
+# 例行维护（每周一 02:30，避开五批）：库备份留 4 份 + codex 会话录像留 30 天 + 日志月切留 6 个月
+30 2  * * 1  $ROOT/scripts/vps_maintenance.sh weekly >> $ROOT/data/logs/maintenance.log 2>&1
 EOF
 crontab -l | head -4
+
+echo "== 磁盘增长源封顶（journald 限额 500M）=="
+bash scripts/vps_maintenance.sh install
 
 cat <<'DONE'
 
