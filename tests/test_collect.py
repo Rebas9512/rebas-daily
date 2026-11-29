@@ -327,6 +327,50 @@ def test_all_images():
     assert len(all_images(many)) == 6
 
 
+FALLBACK_GIF = ("https://www.artnews.com/wp-content/themes/vip/pmc-artnews-2019/assets/"
+                "public/lazyload-fallback.gif")
+
+
+def test_lazy_image_attrs_and_placeholders():
+    """懒加载取址（2026-11-29 ARTnews 配图成"灰点"）：data-lazy-src/data-src/data-original
+    优先于 src；占位 gif、GitHub 头像按噪声滤掉；first_image 同样过滤（此前首图不过滤，
+    svg 站标/占位图直接当了条目单图）。"""
+    from rebas.collect.base import all_images, first_image, is_junk_image
+
+    html = (
+        f'<img class="c-lazy" src="{FALLBACK_GIF}" data-lazy-src="https://cdn.x/r1.jpg?w=400"'
+        ' data-lazy-srcset="https://cdn.x/r1.jpg?w=800 800w">'
+        '<img data-src="https://cdn.x/r2.jpg" src="data:image/gif;base64,R0lG">'
+        "<img src='https://cdn.x/p.gif' data-original='https://cdn.x/r3.jpg'>"
+        f'<img src="{FALLBACK_GIF}">'          # feedparser 剥掉 data-* 后的形态：只剩占位
+        '<img src="https://avatars.githubusercontent.com/u/1?s=60&v=4">'
+        '<img srcset="https://cdn.x/s.jpg 2x" src="https://cdn.x/r4.jpg">'   # srcset 不误当 src
+    )
+    assert all_images(html) == ["https://cdn.x/r1.jpg?w=400", "https://cdn.x/r2.jpg",
+                                "https://cdn.x/r3.jpg", "https://cdn.x/r4.jpg"]
+    assert first_image(f'<img src="{FALLBACK_GIF}"><img src="https://x.com/logo.svg">') is None
+    assert first_image(f'<img src="{FALLBACK_GIF}"><img src="https://cdn.x/a.jpg">') \
+        == "https://cdn.x/a.jpg"
+    for u in (FALLBACK_GIF, "https://x.com/img/placeholder.png", "https://x.com/1x1.gif",
+              "https://x.com/transparent.gif", "https://x.com/loading.gif"):
+        assert is_junk_image(u), u
+    assert not is_junk_image("https://www.artnews.com/wp-content/uploads/2026/11/37.jpg?w=1024")
+    # 文件名级匹配：线上回扫抓到的误杀样本（真设计图，文件名只是含 transparent）
+    assert not is_junk_image(
+        "https://cms.abduzeedo.com/sites/default/files/originals/a24-home-transparent.png")
+
+
+def test_entry_image_skips_junk_media():
+    """feed 媒体图/附件同样过噪声：占位图在 media_content 时回落到 thumbnail。"""
+    from rebas.collect.feeds import _entry_image
+
+    entry = {"media_content": [{"url": FALLBACK_GIF}],
+             "media_thumbnail": [{"url": "https://cdn.x/t.jpg"}]}
+    assert _entry_image(entry) == "https://cdn.x/t.jpg"
+    assert _entry_image({"enclosures": [{"type": "image/gif", "href": FALLBACK_GIF}],
+                         "summary": f'<img src="{FALLBACK_GIF}">'}) is None
+
+
 def test_feed_gallery():
     """feed 解析的正文图库：媒体主图作种子 + 正文多图，统一去重进 image_urls。"""
     from rebas.collect.feeds import parse_feed

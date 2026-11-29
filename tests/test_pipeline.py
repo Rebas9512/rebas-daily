@@ -1696,6 +1696,152 @@ def test_topic_images_og_first_and_generic_filter(tmp_path):
     assert _topic_images(None, rows) == []
 
 
+GIF = ("https://www.artnews.com/wp-content/themes/vip/pmc-artnews-2019/assets/public/"
+       "lazyload-fallback.gif")
+
+
+def test_topic_images_drop_junk_at_render(tmp_path):
+    """渲染期兜底（2026-11-29 ARTnews 灰点）：未审选/审选回退时，条目图、图库与
+    image_refs 里的懒加载占位图/站标都不展示——全站按库重建，旧刊随之修正。"""
+    import json
+
+    from rebas.agents.stages import _topic_items
+    from rebas.render.export import _topic_images
+
+    conn = _writer_design_conn(tmp_path)
+    conn.execute("UPDATE raw_items SET image_url=?, image_urls=?",
+                 (GIF, json.dumps([GIF, "https://cdn.x/real.jpg"])))
+    conn.commit()
+    rows = _topic_items(conn, conn.execute("SELECT * FROM topics").fetchone())
+    assert _topic_images(None, rows) == ["https://cdn.x/real.jpg"]
+    conn.execute("UPDATE raw_items SET image_urls=?", (json.dumps([GIF]),))
+    conn.commit()
+    rows = _topic_items(conn, conn.execute("SELECT * FROM topics").fetchone())
+    article = {"image_refs": json.dumps([GIF, "https://pola.rs/logo.svg"])}
+    assert _topic_images(article, rows) == []
+
+
+def test_stage_writer_all_junk_candidates_drop(tmp_path, monkeypatch):
+    """审选候选全是确定垃圾（下载成功但非图片/像素级小图）→ 记"全弃"（kept 空=无图版式），
+    不再回退展示；普通的下载全失败（网络，读者浏览器可能照常加载）仍 NULL 回退。"""
+    import dataclasses
+    import json
+
+    from rebas.agents import stages
+    from rebas.config import load_config
+
+    conn = _writer_design_conn(tmp_path)
+    conf = dataclasses.replace(load_config(), data_dir=tmp_path)
+    junk = stages._PreparedImages()
+    junk.all_junk = True
+    monkeypatch.setattr(stages, "_prepare_topic_images", lambda *_: junk)
+    backend = _FakeBackend(json.dumps({"card_summary": "卡", "body_md": "正文"},
+                                      ensure_ascii=False))
+    stages.stage_writer(conn, conf, backend, "design", "设计", "2026-01-01")
+    row = conn.execute("SELECT image_plan, model_meta FROM articles").fetchone()
+    assert json.loads(row["image_plan"]) == {"kept": []}
+    assert json.loads(row["model_meta"])["images_all_junk"] is True
+    assert "本篇无图片材料" in backend.prompts[0]
+
+    conn2 = _writer_design_conn(tmp_path / "b")
+    monkeypatch.setattr(stages, "_prepare_topic_images", lambda *_: stages._PreparedImages())
+    stages.stage_writer(conn2, conf, _FakeBackend(json.dumps(
+        {"card_summary": "卡", "body_md": "正文"}, ensure_ascii=False)),
+        "design", "设计", "2026-01-01")
+    assert conn2.execute("SELECT image_plan FROM articles").fetchone()[0] is None
+
+
+def test_prepare_topic_images_junk_vs_network(tmp_path, monkeypatch):
+    """_prepare_topic_images 区分两类剔除：200 但非图片/过小=确定垃圾（all_junk），
+    网络错误/非 200 不算（不确定，保留回退）。"""
+    import dataclasses
+
+    from rebas.agents import stages
+    from rebas.config import load_config
+
+    class _Resp:
+        def __init__(self, status, ctype, body):
+            self.status_code, self.headers, self.content = status, {"Content-Type": ctype}, body
+
+    responses = {}
+
+    class _Client:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def get(self, url):
+            r = responses[url]
+            if isinstance(r, Exception):
+                raise r
+            return r
+
+    monkeypatch.setattr(stages, "make_client", lambda: _Client())
+    import rebas.render.export as export
+    conf = dataclasses.replace(load_config(), data_dir=tmp_path)
+
+    urls = ["https://cdn.x/a.gif", "https://cdn.x/b.html"]
+    monkeypatch.setattr(export, "_topic_images", lambda *_a, **_k: urls)
+    responses.update({urls[0]: _Resp(200, "image/gif", b"G" * 43),       # 像素级小图
+                      urls[1]: _Resp(200, "text/html", b"<html>" * 900)})  # 不是图
+    out = stages._prepare_topic_images(conf, 1, [])
+    assert out == [] and out.all_junk is True
+
+    responses[urls[1]] = OSError("timeout")                               # 网络失败
+    out = stages._prepare_topic_images(conf, 1, [])
+    assert out == [] and out.all_junk is False
+
+
+def test_stage_fetch_gallery_refetch_junk_only(tmp_path, monkeypatch):
+    """历史条目图库只剩占位图 → 照样补抓页面；og:image 排最前并顶替占位单图，
+    页面懒加载图按 data-lazy-src 取真图（ARTnews 形态）。"""
+    import dataclasses
+    import json
+
+    from rebas import db as database
+    from rebas.agents import stages
+    from rebas.config import load_config
+
+    conn = database.init_db(tmp_path / "t.sqlite")
+    conn.execute(
+        "INSERT INTO raw_items (source_id, board, url, url_canonical, title, extracted_text,"
+        " image_url, image_urls, fetched_at) VALUES ('artnews','art','https://x.com/a',"
+        " 'https://x.com/a','条目',?,?,?, 'x')", ("厚" * 600, GIF, json.dumps([GIF])))
+    iid = conn.execute("SELECT id FROM raw_items").fetchone()["id"]
+    conn.execute(
+        "INSERT INTO topics (issue_date, board, title, thread_key, item_ids, decision,"
+        " created_at, reason) VALUES ('2026-01-01','art','题','k',?,'brief','x','r')",
+        (json.dumps([iid]),))
+    conn.commit()
+
+    class _FakeResp:
+        text = ('<meta property="og:image" content="https://cdn.x/hero.jpg?w=1024" />'
+                '<img src="https://cdn.x/logo.svg">'
+                '<img src="https://cdn.x/hero.jpg?w=1000&h=750">'          # 同图多尺寸
+                f'<img src="{GIF}" data-lazy-src="https://cdn.x/body.jpg?w=400">')
+
+    class _FakeClient:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def get(self, url):
+            return _FakeResp()
+
+    monkeypatch.setattr(stages, "make_client", lambda: _FakeClient())
+    monkeypatch.setattr(stages.time, "sleep", lambda *_: None)
+    conf = dataclasses.replace(load_config(), data_dir=tmp_path)
+    assert stages.stage_fetch(conn, conf, "art", "2026-01-01").get("gallery") == 1
+    row = conn.execute("SELECT image_url, image_urls FROM raw_items").fetchone()
+    assert json.loads(row["image_urls"]) == ["https://cdn.x/hero.jpg?w=1024",
+                                             "https://cdn.x/body.jpg?w=400"]
+    assert row["image_url"] == "https://cdn.x/hero.jpg?w=1024"
+
+
 def test_images_block_single_vs_multi():
     """单图版式板块的审选口径：明说只展示头图、通常选一张；正文插图收窄到图表类。
     多图板块（艺术/设计）原口径不变。站点 logo/界面图标等噪声在审选规则里点名。"""

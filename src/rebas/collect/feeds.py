@@ -11,8 +11,8 @@ import feedparser
 
 from rebas import db
 from rebas.collect.base import (
-    HttpClient, all_images, canonicalize_url, content_hash, first_image, parse_date,
-    strip_html,
+    HttpClient, all_images, canonicalize_url, content_hash, first_image, is_junk_image,
+    parse_date, strip_html,
 )
 from rebas.config import Source
 from rebas.models import RawItem
@@ -62,12 +62,13 @@ def _entry_image(entry, base_url: str = "") -> str | None:
     # 两个 media 列表串联遍历（此前 or 短路：media_content 非空但全无 url 时漏 thumbnail）
     for media in [*(entry.get("media_content") or []),
                   *(entry.get("media_thumbnail") or [])]:
-        if media.get("url"):
+        if media.get("url") and not is_junk_image(media["url"]):
             img = media["url"]
             break
     if not img:
         for enc in entry.get("enclosures", []):
-            if str(enc.get("type", "")).startswith("image/") and enc.get("href"):
+            if (str(enc.get("type", "")).startswith("image/") and enc.get("href")
+                    and not is_junk_image(enc["href"])):
                 img = enc["href"]
                 break
     if not img:

@@ -17,7 +17,7 @@ from rebas.agents.prompts import (
     reader_block, render_prompt, signals_str,
 )
 from rebas.collect.base import (
-    all_images, canonicalize_url, content_hash, first_image, make_client,
+    all_images, canonicalize_url, content_hash, first_image, is_junk_image, make_client,
     strip_html, utcnow_iso,
 )
 from rebas.config import AppConfig, Profile, load_secrets, load_sources, pooled_source_groups
@@ -1119,9 +1119,11 @@ def stage_fetch(conn, conf: AppConfig, board: str, issue_date: str) -> dict:
                 text = trafilatura.extract(html) or ""
                 text = text.strip()[:FETCH_TEXT_CAP]
                 image = r["image_url"]
-                if not image:
+                if not image or is_junk_image(image):   # 历史数据里的占位图当没有
                     m = _OG_IMAGE_RE.search(html)
-                    image = m.group(1) if m else (first_image(html) or None)
+                    og = m.group(1) if m else None
+                    image = (og if og and not is_junk_image(og)
+                             else first_image(html) or None)
                 if image and not image.startswith(("http://", "https://")):
                     # og:image/内文图可能是相对路径，按页面 URL 补全
                     image = urllib.parse.urljoin(r["url"], image)
@@ -1153,18 +1155,25 @@ def stage_fetch(conn, conf: AppConfig, board: str, issue_date: str) -> dict:
                 r = conn.execute(
                     "SELECT id, url, extracted_text, image_url, image_urls"
                     " FROM raw_items WHERE id=?", (iid,)).fetchone()
-                if not r["extracted_text"] or r["image_urls"]:
-                    continue     # 薄材料条目已走主路径；已有图库的不重抓
+                if not r["extracted_text"]:
+                    continue     # 薄材料条目已走主路径
+                if any(not is_junk_image(u) for u in json.loads(r["image_urls"] or "[]")):
+                    continue     # 已有可用图库的不重抓（只剩占位图/站标的历史数据照抓）
                 try:
                     html = client.get(r["url"]).text
-                    gallery = all_images(html, base_url=r["url"])
-                    if r["image_url"] and r["image_url"] not in gallery:
+                    # og:image 排最前（发布方自选代表图，11-07 单图优先口径）；拼成 <img> 让
+                    # all_images 一并过噪声、补相对路径、按多尺寸归一去重（og 常带 ?w= 参数）
+                    m = _OG_IMAGE_RE.search(html)
+                    og_tag = f'<img src="{m.group(1)}"/>' if m else ""
+                    gallery = all_images(og_tag + html, base_url=r["url"])
+                    own_ok = bool(r["image_url"]) and not is_junk_image(r["image_url"])
+                    if own_ok and r["image_url"] not in gallery:
                         gallery.insert(0, r["image_url"])
                     if gallery:
                         conn.execute(
-                            "UPDATE raw_items SET image_urls=?,"
-                            " image_url=COALESCE(image_url, ?) WHERE id=?",
-                            (json.dumps(gallery[:6]), gallery[0], iid))
+                            "UPDATE raw_items SET image_urls=?, image_url=? WHERE id=?",
+                            (json.dumps(gallery[:6]),
+                             r["image_url"] if own_ok else gallery[0], iid))
                         stats["gallery"] = stats.get("gallery", 0) + 1
                 except Exception:  # noqa: BLE001 —— 单条补抓失败不阻塞出刊
                     pass
@@ -1694,16 +1703,26 @@ IMAGE_MAX_BYTES = 8_000_000     # 单图字节上限（防超大原图浪费附�
 IMAGE_MIN_BYTES = 2_000         # 单图字节下限（躲过 URL 过滤的小图标/跟踪像素）
 
 
+class _PreparedImages(list):
+    """_prepare_topic_images 的返回：列表本体 = [(编号, URL, Path)]；
+    all_junk=True 表示候选非空且**全部成功下载但判为垃圾**（非图片类型/小于字节下限）——
+    与网络失败（读者浏览器可能照常加载）区分开，前者是确定裁决，不该回退展示。"""
+    all_junk = False
+
+
 def _prepare_topic_images(conf: AppConfig, topic_id: int, rows,
                           cap: int = IMAGE_REVIEW_CAP) -> list:
     """图片审选的候选准备：与导出层同口径收集候选 → 下载到临时缓存。
 
     返回 [(编号, 原始URL, 本地Path)]，编号=附件顺序（1 起，与提示词对应）。
     下载失败/非图片/超限的候选直接剔除（对读者大概率也加载不出来）；
-    全失败或无候选返回空列表 = 本篇不审选（image_plan 留 NULL 回退旧行为）。"""
+    全失败或无候选返回空列表 = 本篇不审选（image_plan 留 NULL 回退旧行为）——
+    例外：候选全是确定的垃圾（all_junk，见 _PreparedImages）时 writer 记"全弃"，
+    2026-11-29 修 ARTnews 占位 gif：审选已判出局，回退逻辑又把它原样展示成灰点。"""
     from rebas.render.export import _topic_images  # 懒加载：渲染依赖不拖进常规路径
     candidates = _topic_images(None, rows, cap=cap)
-    out = []
+    out = _PreparedImages()
+    junk = 0
     with make_client() as client:
         for url in candidates:
             try:
@@ -1712,8 +1731,11 @@ def _prepare_topic_images(conf: AppConfig, topic_id: int, rows,
                          or resp.headers.get("content-type") or "")
                 ctype = ctype.split(";")[0].strip().lower()
                 ext = _IMAGE_EXT.get(ctype)
-                if resp.status_code != 200 or not ext \
-                        or not IMAGE_MIN_BYTES <= len(resp.content) <= IMAGE_MAX_BYTES:
+                if resp.status_code == 200 and (
+                        not ext or len(resp.content) < IMAGE_MIN_BYTES):
+                    junk += 1          # 确定的垃圾：拿到了内容，但不是图/是像素级小图
+                    continue
+                if resp.status_code != 200 or len(resp.content) > IMAGE_MAX_BYTES:
                     continue
                 conf.image_cache_dir.mkdir(parents=True, exist_ok=True)
                 path = conf.image_cache_dir / f"t{topic_id}-{len(out) + 1}{ext}"
@@ -1721,6 +1743,7 @@ def _prepare_topic_images(conf: AppConfig, topic_id: int, rows,
                 out.append((len(out) + 1, url, path))
             except Exception:  # noqa: BLE001 —— 单图失败不阻塞撰写
                 continue
+    out.all_junk = bool(candidates) and junk == len(candidates)
     return out
 
 
@@ -1800,6 +1823,8 @@ def stage_writer(conn, conf: AppConfig, backend: LLMBackend, board: str,
         # 正文何处插图由它定；下载全失败则本篇不审选（image_plan=NULL 回退旧行为）
         numbered = (_prepare_topic_images(conf, t["id"], rows, review_cap)
                     if review_images else [])
+        # 候选全是确定垃圾（占位 gif/站标等）→ 记"全弃"走无图版式，不回退展示（见 _PreparedImages）
+        all_junk = getattr(numbered, "all_junk", False)
         img_paths = [p for _, _, p in numbered]
 
         def _build_prompt(img_block: str) -> str:
@@ -1863,10 +1888,12 @@ def stage_writer(conn, conf: AppConfig, backend: LLMBackend, board: str,
             (t["id"], strip_html(card)[:200],
              body_md, t["check_notes"],
              json.dumps([r["image_url"] for r in rows if r["image_url"]][:3]),
-             _parse_image_plan(result, numbered),
+             (json.dumps({"kept": []}) if all_junk and not numbered
+              else _parse_image_plan(result, numbered)),
              json.dumps({"role": "writer", "elapsed_s": round(time.time() - t0, 1),
                          "material_chars": material_total,
-                         **({"images_reviewed": len(numbered)} if numbered else {})}),
+                         **({"images_reviewed": len(numbered)} if numbered else {}),
+                         **({"images_all_junk": True} if all_junk else {})}),
              utcnow_iso()))
         conn.commit()
         if own:

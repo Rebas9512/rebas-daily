@@ -25,7 +25,28 @@ USER_AGENT = (
 # 去掉这些跟踪参数后再做唯一约束
 _TRACKING_PARAMS = re.compile(r"^(utm_\w+|fbclid|gclid|mc_cid|mc_eid|ref|cmpid|smid)$", re.I)
 _TAG_RE = re.compile(r"<[^>]+>")
-_IMG_RE = re.compile(r"""<img[^>]+src=["']([^"']+)["']""", re.I)
+# <img> 取址（2026-11-29，用户报 ARTnews 配图是"灰点"）：懒加载页面把真图放 data-*，
+# src 是占位 gif（lazyload-fallback.gif）——逐标签解析属性，data-lazy-src/data-src/
+# data-original 优先于 src。注意 feedparser 净化器会剥掉 data-* 属性，feed 正文里的懒加载
+# 图只剩占位 src（被 _IMG_JUNK_RE 滤掉），真图靠取材期抓原文页补（那里 data-* 还在）。
+_IMG_TAG_RE = re.compile(r"<img\b[^>]*>", re.I)
+_IMG_ATTR_RE = re.compile(
+    r"""(?<![\w-])(data-lazy-src|data-src|data-original|src)\s*=\s*(["'])(.*?)\2""",
+    re.I | re.S)
+_IMG_SRC_PRIORITY = ("data-lazy-src", "data-src", "data-original", "src")
+
+
+def _img_srcs(html: str):
+    """按出现顺序逐个 <img> 给出最佳取址（懒加载属性优先，跳过 data: URI）。"""
+    for tag in _IMG_TAG_RE.findall(html or ""):
+        attrs: dict[str, str] = {}
+        for name, _, val in _IMG_ATTR_RE.findall(tag):
+            attrs.setdefault(name.lower(), val.strip())
+        for name in _IMG_SRC_PRIORITY:
+            val = attrs.get(name)
+            if val and not val.startswith("data:"):
+                yield val
+                break
 
 
 def utcnow_iso() -> str:
@@ -65,16 +86,32 @@ def strip_html(text: str, limit: int | None = None) -> str:
 
 
 def first_image(html: str) -> str | None:
-    m = _IMG_RE.search(html or "")
-    return m.group(1) if m else None
+    """正文首张非噪声图（2026-11-29 起同样过噪声滤网：此前首图不过滤，svg 站标/
+    懒加载占位 gif 直接当了条目单图）。"""
+    for url in _img_srcs(html):
+        url = html_mod.unescape(url)
+        if not is_junk_image(url):
+            return url
+    return None
 
 
 # 图库提取的噪声过滤：跟踪像素/头像/表情/矢量图标（内容摄影不会是 svg）
 _IMG_JUNK_RE = re.compile(
     r"^data:|\.svg(?:\?|$)|gravatar\.com|doubleclick\.|feedburner"
     r"|facebook\.com/tr\b|scorecardresearch\.com"      # 跟踪信标（noscript 像素，2026-11-07）
-    r"|/emoji|/smilies?/|/avatars?/|pixel\.(?:gif|png)|spacer\.|blank\.gif",
+    r"|/emoji|/smilies?/|/avatars?/|pixel\.(?:gif|png)|spacer\.|blank\.gif"
+    # 懒加载占位图（2026-11-29：ARTnews lazyload-fallback.gif 显示成灰点，10 月起 155 条）。
+    # 文件名级匹配：线上全量回扫时 "transparent.png" 宽匹配误杀过真图 a24-home-transparent.png
+    r"|/[\w.-]*lazy-?load[\w.-]*\.(?:gif|png|jpe?g|webp)"
+    r"|/placeholders?/|/placeholder[\w-]*\.(?:gif|png|jpe?g|webp)"
+    r"|/(?:transparent|loading|fallback|blank|1x1)\.(?:gif|png)"
+    r"|avatars\.githubusercontent\.com",               # GitHub 60~80px 头像（开源页面常见）
     re.I)
+
+
+def is_junk_image(url: str) -> bool:
+    """URL 级噪声判定（采集/取材/导出共用）：跟踪像素、站标、头像、懒加载占位图。"""
+    return bool(_IMG_JUNK_RE.search(url or ""))
 # WordPress 缩略图尺寸后缀（photo-768x512.jpg）：归一后去重，同图多尺寸只留首个
 _WP_SIZE_RE = re.compile(r"-\d{2,4}x\d{2,4}(?=\.\w{3,4}$)")
 
@@ -84,9 +121,9 @@ def all_images(html: str, base_url: str = "", cap: int = 6) -> list[str]:
     <img src>，剥噪声、相对路径按 base_url 补全（无基准丢弃）、同图多尺寸归一去重。"""
     out: list[str] = []
     seen: set[str] = set()
-    for url in _IMG_RE.findall(html or ""):
+    for url in _img_srcs(html):
         url = html_mod.unescape(url.strip())
-        if not url or _IMG_JUNK_RE.search(url):
+        if not url or is_junk_image(url):
             continue
         if not url.startswith(("http://", "https://")):
             if not base_url:

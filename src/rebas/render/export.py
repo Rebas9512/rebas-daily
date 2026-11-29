@@ -30,6 +30,7 @@ import latex2mathml.converter as l2m
 import markdown as md_lib
 import nh3
 
+from rebas.collect.base import is_junk_image
 from rebas.config import PROJECT_ROOT, AppConfig, load_profile, load_sources
 
 WEB_DIR = PROJECT_ROOT / "web"
@@ -285,7 +286,9 @@ def _topic_images(article, items: list, cap: int = _TOPIC_IMAGES_CAP) -> list[st
         candidates += [(u, None) for u in json.loads(article["image_refs"] or "[]")]
     out: list[str] = []
     for url, base in candidates:
-        if not url or any(h in url for h in _GENERIC_IMAGE_HOSTS):
+        # 噪声图渲染期兜底（2026-11-29）：未审选/审选回退时，历史数据里的懒加载占位 gif、
+        # svg 站标、GitHub 头像等不再原样展示（ARTnews 灰点）；全站按库重建，旧刊随之修正
+        if not url or any(h in url for h in _GENERIC_IMAGE_HOSTS) or is_junk_image(url):
             continue
         if not url.startswith(("http://", "https://")):
             if not base:
