@@ -211,8 +211,11 @@ def run_publish(date: str | None = None, force_stage: str | None = None,
                         s = stages.stage_screen(conn, conf, backend, board,
                                                 profile, board_name)
                     elif stage == "editor":
+                        # 收尾批（非部分模式）接受主编明确判定的板块轮空，
+                        # 部分批仍抛错留给后续批次带新候选重试
                         s = stages.stage_editor(conn, conf, backend, board, profile,
-                                                board_name, issue_date, refill=refill)
+                                                board_name, issue_date, refill=refill,
+                                                allow_empty=not partial)
                     elif stage == "fetch":
                         s = stages.stage_fetch(conn, conf, board, issue_date)
                     elif stage == "checker":

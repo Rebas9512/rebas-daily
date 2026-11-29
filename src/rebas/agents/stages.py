@@ -428,7 +428,7 @@ def _sibling_context(conn, conf: AppConfig, board: str,
 
 def stage_editor(conn, conf: AppConfig, backend: LLMBackend, board: str,
                  profile: Profile, board_name: str, issue_date: str,
-                 refill: bool = False) -> dict:
+                 refill: bool = False, allow_empty: bool = False) -> dict:
     """常规选题 + 板块栏目。栏目（经典鉴赏，classic_board 配置）在常规选题之后跑：
     不依赖候选池（淡日也出栏目）、自身幂等（本期已有即跳过）、失败不拖累常规选题
     （partial 批次与补充轮会自然重试）。
@@ -436,7 +436,7 @@ def stage_editor(conn, conf: AppConfig, backend: LLMBackend, board: str,
     经典论文精读（classic_paper_board 配置）是淡日供给机制，只在收尾批（refill=True）
     且常规选题定局后评估触发条件（零 feature），与每日必出的经典鉴赏节律不同。"""
     stats = _stage_editor_regular(conn, conf, backend, board, profile, board_name,
-                                  issue_date, refill=refill)
+                                  issue_date, refill=refill, allow_empty=allow_empty)
     if board == conf.classic_board:
         try:
             stats = {**stats, **_nominate_classic(conn, conf, backend, board,
@@ -468,10 +468,11 @@ def stage_editor(conn, conf: AppConfig, backend: LLMBackend, board: str,
 
 def _stage_editor_regular(conn, conf: AppConfig, backend: LLMBackend, board: str,
                           profile: Profile, board_name: str, issue_date: str,
-                          refill: bool = False) -> dict:
+                          refill: bool = False, allow_empty: bool = False) -> dict:
     """常规轮：板块无选题时做当日选题。补充轮（refill=True，收尾批用）：
     板块已有选题但少于 refill_min_topics 时，用白天新采集的候选补选不重复的新选题——
-    给凌晨备刊时候选太薄的板块一个当日翻盘机会；选题已足则不动。"""
+    给凌晨备刊时候选太薄的板块一个当日翻盘机会；选题已足则不动。
+    allow_empty（收尾批=非部分模式）：主编明确全拒候选时接受板块轮空，不抛错。"""
     existing = conn.execute(
         "SELECT thread_key, title, decision, slot FROM topics"
         " WHERE issue_date=? AND board=? ORDER BY id", (issue_date, board)).fetchall()
@@ -586,8 +587,17 @@ def _stage_editor_regular(conn, conf: AppConfig, backend: LLMBackend, board: str
             # 不算失败
             return {"refill": "无值得补充的新选题",
                     "notes": (result.get("notes") or "")[:120]}
-        # 常规轮空产出（合法 JSON 但零有效选题）：不消费候选、不推进状态，
-        # 抛错让编排层记为板块失败，下次续跑重试（防静默空板+毁池）
+        # 常规轮空产出（合法 JSON 但零有效选题）：不消费候选、不推进状态。
+        # 收尾批（allow_empty）里模型**明确**判定无可成题（topics 为空，或全被兄弟版面
+        # 兜底丢掉）= 当期板块轮空，与"无入围候选"同口径，不拖住整期——2026-11-29 感恩节
+        # 周末量化仅 3 条候选（链接汇编+产品行情页）被主编全拒，按旧逻辑整期卡 pending。
+        # 部分批（批 1~3）仍抛错让后续批次带着新候选重试；条目非法被滤空属模型故障，
+        # 任何批次都抛错（防静默空板+毁池）。
+        returned = sum(1 for t in result.get("topics") or [] if isinstance(t, dict))
+        if allow_empty and returned == sib_dropped:
+            return {"empty": "主编判定本期无可成题候选，板块轮空",
+                    "candidates": len(rows),
+                    "notes": (result.get("notes") or "")[:120]}
         raise RuntimeError(
             f"editor 零有效选题（notes: {(result.get('notes') or '')[:80]}）")
 

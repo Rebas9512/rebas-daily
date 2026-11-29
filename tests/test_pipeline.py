@@ -1,5 +1,7 @@
 """M3 管线测试：提示词模板渲染 + 阶段编排逻辑（不打真模型）。"""
 
+import pytest
+
 from rebas.agents.prompts import (
     background_block, check_block, profile_block, reader_block, render_prompt,
 )
@@ -874,6 +876,82 @@ class TestEditorSiblings:
                              load_profile("tech"), "科技", self.D)
         assert stats["sibling_topics"] == 0 and "sibling_dup_dropped" not in stats
         assert "留给对方" in backend.prompts[0]
+
+
+class TestEditorEmpty:
+    """主编明确全拒候选（2026-11-29 量化感恩节周末 3 条候选全拒，整期卡 pending）：
+    收尾批（allow_empty）接受板块轮空，部分批仍抛错；条目非法被滤空任何批次都抛错；
+    轮空不消费候选（screened 不被打成 dropped）。"""
+
+    D = "2026-11-30"
+
+    def _conn(self, tmp_path, board="quant"):
+        from rebas import db as database
+        from rebas.collect.base import utcnow_iso
+        conn = database.init_db(tmp_path / "t.sqlite")
+        conn.execute("INSERT INTO issues (issue_date, status, updated_at)"
+                     " VALUES (?, 'pending', 'x')", (self.D,))
+        for i in range(3):
+            conn.execute(
+                "INSERT INTO raw_items (source_id, board, kind, url, url_canonical, title,"
+                " summary, fetched_at, status, signals) VALUES"
+                " ('gnews-quant',?,'news',?,?,?,'摘要',?,'screened',"
+                " '{\"screen_score\": 4}')",
+                (board, f"https://x.com/{i}", f"https://x.com/{i}", f"条目{i}", utcnow_iso()))
+        conn.commit()
+        return conn
+
+    def _run(self, conn, topics, allow_empty, board="quant", conf=None):
+        import json
+
+        from rebas.agents.stages import stage_editor
+        from rebas.config import load_config, load_profile
+        backend = _FakeBackend(json.dumps(
+            {"topics": topics, "notes": "候选均不足以成题"}, ensure_ascii=False))
+        return stage_editor(conn, conf or load_config(), backend, board,
+                            load_profile(board), "板块", self.D, allow_empty=allow_empty)
+
+    def _statuses(self, conn):
+        return {r[0] for r in conn.execute("SELECT status FROM raw_items")}
+
+    def test_partial_batch_still_raises(self, tmp_path):
+        conn = self._conn(tmp_path)
+        with pytest.raises(RuntimeError, match="零有效选题"):
+            self._run(conn, [], allow_empty=False)
+        assert self._statuses(conn) == {"screened"}
+
+    def test_closing_batch_accepts_explicit_empty(self, tmp_path):
+        conn = self._conn(tmp_path)
+        s = self._run(conn, [], allow_empty=True)
+        assert "empty" in s and s["candidates"] == 3 and "不足以成题" in s["notes"]
+        assert conn.execute("SELECT count(*) FROM topics").fetchone()[0] == 0
+        assert self._statuses(conn) == {"screened"}       # 不消费、不毁池
+
+    def test_invalid_items_raise_even_when_closing(self, tmp_path):
+        """模型给了选题但 item_ids 全不在候选里 = 模型故障，不当轮空吞掉。"""
+        conn = self._conn(tmp_path)
+        with pytest.raises(RuntimeError, match="零有效选题"):
+            self._run(conn, [{"title": "T", "thread_key": "k", "item_ids": [99999],
+                              "decision": "brief"}], allow_empty=True)
+
+    def test_all_sibling_dropped_counts_as_empty(self, tmp_path):
+        import dataclasses
+
+        from rebas.config import load_config
+        conn = self._conn(tmp_path, board="finance")
+        conn.execute(
+            "INSERT INTO topics (issue_date, board, title, thread_key, item_ids,"
+            " decision, created_at) VALUES (?,'tech','某事件','same-event','[]','brief','x')",
+            (self.D,))
+        conn.commit()
+        conf = dataclasses.replace(load_config(), editor_sibling_boards=(("tech", "finance"),))
+        iid = conn.execute("SELECT id FROM raw_items WHERE board='finance'").fetchone()[0]
+        s = self._run(conn, [{"title": "另一个标题", "thread_key": "same-event",
+                              "item_ids": [iid], "decision": "brief"}],
+                      allow_empty=True, board="finance", conf=conf)
+        assert "empty" in s
+        assert conn.execute(
+            "SELECT count(*) FROM topics WHERE board='finance'").fetchone()[0] == 0
 
 
 class TestEditorRefill:
