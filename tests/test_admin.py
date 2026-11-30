@@ -110,3 +110,14 @@ class TestSettings:
         for k, (lo, hi) in SETTING_BOUNDS.items():
             v = getattr(conf, k)   # 白名单键必须真实存在于 AppConfig
             assert lo <= v <= hi, f"{k}={v} 超出白名单范围"
+
+
+def test_cache_headers():
+    """页面/manifest 每次回源校验（no-cache），接口 no-store：手机 PWA 不再连着几天用旧页。"""
+    from fastapi.testclient import TestClient
+    from rebas.admin.app import app
+    c = TestClient(app)
+    page = c.get("/")
+    assert page.status_code == 200 and page.headers["cache-control"] == "no-cache"
+    assert c.get("/manifest.webmanifest").headers["cache-control"] == "no-cache"
+    assert c.get("/api/status").headers["cache-control"] == "no-store"      # 401 也不缓存

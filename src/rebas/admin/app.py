@@ -32,6 +32,19 @@ from rebas.config import CONFIG_DIR, load_config, load_profile, load_sources
 app = FastAPI(title="rebas_daily admin", docs_url=None, redoc_url=None, openapi_url=None)
 STATIC_DIR = Path(__file__).parent / "static"
 
+
+@app.middleware("http")
+async def _cache_headers(request: Request, call_next):
+    """缓存口径：页面与 manifest 每次回源校验（no-cache；页面 38KB，每次重传也无所谓）；
+    接口一律 no-store（登录后的数据）。此前没有 Cache-Control，浏览器按 Last-Modified 启发式缓存
+    （≈距上次修改时长的 10%），手机上加到主屏的 PWA 会连着一两天用旧页、看不到新版面。"""
+    resp = await call_next(request)
+    if "cache-control" not in resp.headers:
+        path = request.url.path
+        resp.headers["Cache-Control"] = ("no-store" if path.startswith("/api/") or path == "/t"
+                                         else "no-cache")
+    return resp
+
 # 出刊参数白名单：key → (最小值, 最大值)。config.toml 只放行这些键，防误改
 SETTING_BOUNDS = {
     "window_hours": (24, 240),
