@@ -25,3 +25,7 @@ web/public/apple-touch-icon.png
 
 # 构建元数据
 src/rebas.egg-info/
+
+# 叙事化改版离线试写：材料快照与试写产物不入库
+trials/snapshot/
+trials/out/

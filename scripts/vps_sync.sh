@@ -31,6 +31,7 @@ rsync -az --info=progress2 \
   --exclude '.pytest_cache/' --exclude 'src/rebas.egg-info/' \
   --exclude 'web/node_modules/' --exclude 'web/.astro/' --exclude 'web/data/' \
   --exclude 'site/' \
+  --exclude 'trials/snapshot/' --exclude 'trials/out/' \
   "${EXTRA[@]}" \
   "$SRC/" "$HOST:$DEST/"
 

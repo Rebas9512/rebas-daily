@@ -155,6 +155,8 @@ def init_db(db_path: Path) -> sqlite3.Connection:
     _ensure_column(conn, "topics", "update_of_thread", "TEXT")
     _ensure_column(conn, "topics", "reason", "TEXT")   # 主编入选理由（brief 渲染直接用）
     _ensure_column(conn, "topics", "background", "TEXT")  # 背景调查产物（JSON，writer 铺垫用，不上前端）
+    # 2026-11-29 叙事化改版：撰写准备产物（故事主料/主笔思考/版面计划/编辑原标题，JSON）
+    _ensure_column(conn, "topics", "prep", "TEXT")
     # 2026-07-04 审查加固
     _ensure_column(conn, "raw_items", "last_seen_at", "TEXT")  # 榜单 revive 的"出榜断档"口径
     # 2026-07-07 多图排版

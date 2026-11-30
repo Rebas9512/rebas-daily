@@ -62,6 +62,9 @@ def _rewind_products(conn, conf, issue_date: str, force_stage: str, log) -> None
     if "writer" in cascade:
         conn.execute("DELETE FROM articles WHERE topic_id IN"
                      " (SELECT id FROM topics WHERE issue_date=?)", (issue_date,))
+        # 撰写准备产物一并清掉（重跑要重新背调/思考/排版）；写稿时换过的标题还原为编辑原标题
+        conn.execute("UPDATE topics SET title=COALESCE(json_extract(prep, '$.editor_title'), title),"
+                     " prep=NULL WHERE issue_date=? AND prep IS NOT NULL", (issue_date,))
     if "research" in cascade:
         conn.execute("UPDATE topics SET background=NULL WHERE issue_date=?", (issue_date,))
     if "checker" in cascade:
@@ -225,7 +228,7 @@ def run_publish(date: str | None = None, force_stage: str | None = None,
                                                   profile, board_name, issue_date)
                     elif stage == "writer":
                         s = stages.stage_writer(conn, conf, backend, board,
-                                                board_name, issue_date)
+                                                board_name, issue_date, log=log)
                     log(f"[{stage}] {board}: {s}")
                 except Exception as e:  # noqa: BLE001 —— 板块级隔离
                     conn.commit()  # 保住该板块已落库的部分进度

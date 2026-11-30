@@ -1774,51 +1774,53 @@ def _parse_image_plan(result: dict, numbered: list) -> str | None:
     return json.dumps({"kept": kept}, ensure_ascii=False)
 
 def stage_writer(conn, conf: AppConfig, backend: LLMBackend, board: str,
-                 board_name: str, issue_date: str) -> dict:
-    """每篇入选选题（专题+速览）都产出报道：专题长写，速览按 brief_length 短写。"""
+                 board_name: str, issue_date: str, log=print) -> dict:
+    """每篇入选选题都产出报道（2026-11-29 叙事化改版，流程见 rebas.agents.writing 模块说明）：
+    速览按材料量分快讯/速览；专题先主料背调（头条）→ 主笔思考 → 版面编辑定体裁，再按体裁写；
+    经典鉴赏走导览模板；叙事与经典过核稿，防御分超线的去防御。"""
+    from rebas.agents import writing
     topics = conn.execute(
         "SELECT t.* FROM topics t"
         " LEFT JOIN articles a ON a.topic_id = t.id"
         " WHERE t.issue_date=? AND t.board=? AND a.id IS NULL",
         (issue_date, board)).fetchall()
-    written = 0
+    if not topics:
+        return {"written": 0}
     # 精读缓存按"主论文条目"归属，但主编偶发把同一论文选进多个选题（无跨选题条目去重）。
     # 引用计数：同一缓存条目被几个待写选题当作主论文，写完最后一个才清——先写的选题不能
     # 删掉后写选题仍需要的原文（否则那篇被静默降级为摘要版，白费 fetch 抓的原文）。
     topic_rows = {t["id"]: _topic_items(conn, t) for t in topics}
     ft_refs: dict[int, int] = {}
+    fts: dict[int, dict] = {}
     for t in topics:
-        own = _paper_cache_item(topic_rows[t["id"]])
+        rows = topic_rows[t["id"]]
+        own = _paper_cache_item(rows)
         if own:
             ft_refs[own["id"]] = ft_refs.get(own["id"], 0) + 1
+        # 论文原文精读材料（fetch 阶段缓存）：专题用完整上限，速览裁到较小上限
+        ft_cap = (conf.paper_brief_fulltext_max_chars if t["decision"] == "brief"
+                  else conf.paper_fulltext_max_chars)
+        fulltext = load_paper_fulltext(conf, [own]) if (ft_cap > 0 and own) else {}
+        fts[t["id"]] = {k: v[:ft_cap] for k, v in fulltext.items()} if fulltext else {}
+
+    # 准备：主料背调 → 主笔思考 → 版面编辑（产物落 topics.prep，断点续跑跳过）
+    preps = writing.prepare_board(conn, conf, backend, board, board_name, issue_date,
+                                  list(topics), topic_rows, fts, say=log)
+
     review_images = board in conf.image_review_boards
     # 单图版式板块（2026-11-07 审选扩到全板块）：只展示头图，候选少附、提示词按单图口径
     from rebas.render.export import _MULTI_IMAGE_BOARDS  # 懒加载同 _prepare_topic_images
     multi_image = board in _MULTI_IMAGE_BOARDS
     review_cap = IMAGE_REVIEW_CAP if multi_image else IMAGE_REVIEW_CAP_SINGLE
+    written = 0
     for t in topics:
         rows = topic_rows[t["id"]]
-        is_brief = t["decision"] == "brief"
-        # 论文原文精读材料（fetch 阶段缓存）：专题用完整上限，速览裁到较小上限——
-        # 速览仍是速览，够抓到方法要点与关键数字即可（2026-07-06 论文类速览也精读）。
-        # 只认本选题"自己的"主论文条目的缓存（与 fetch 同口径），共享条目不越界读/删。
-        ft_cap = (conf.paper_brief_fulltext_max_chars if is_brief
-                  else conf.paper_fulltext_max_chars)
+        prep = preps[t["id"]]
+        fulltext = fts[t["id"]]
         own = _paper_cache_item(rows)
-        fulltext = load_paper_fulltext(conf, [own]) if (ft_cap > 0 and own) else {}
-        if fulltext:
-            fulltext = {k: v[:ft_cap] for k, v in fulltext.items()}
-        material_total = sum(
-            len(fulltext.get(r["id"]) or r["extracted_text"] or r["summary"] or "")
-            for r in rows)
-        # 调查补充的 facts 与故事素材 stories 也是可用材料——计入总量，防薄材料封顶误伤
-        # （2026-08-30 拆 lane 后 stories 单独成键，一并计入，口径与拆分前一致）
-        if t["background"]:
-            bg_json = json.loads(t["background"])
-            material_total += sum(len(f.get("fact") or "")
-                                  for f in bg_json.get("facts") or [])
-            material_total += sum(len(s.get("story") or "")
-                                  for s in bg_json.get("stories") or [])
+        total = writing.material_total(t, rows, fulltext)
+        kind = writing.writer_kind(conf, t, prep, total)
+        is_brief = kind in ("flash", "brief")
         # 图片审选（2026-07-07）：候选图下载附给 writer 实际查看——留哪些（可全弃）、
         # 正文何处插图由它定；下载全失败则本篇不审选（image_plan=NULL 回退旧行为）
         numbered = (_prepare_topic_images(conf, t["id"], rows, review_cap)
@@ -1827,59 +1829,33 @@ def stage_writer(conn, conf: AppConfig, backend: LLMBackend, board: str,
         all_junk = getattr(numbered, "all_junk", False)
         img_paths = [p for _, _, p in numbered]
 
-        def _build_prompt(img_block: str) -> str:
-            if is_brief:
-                return render_prompt(
-                    "writer_brief", board_name=board_name, topic_title=t["title"],
-                    reason=t["reason"] or "（主编未附理由）",
-                    target_length=conf.brief_length,
-                    background_block=background_block(t["background"]),
-                    images_block=img_block,
-                    materials_block=materials_block(rows, per_item_limit=4000,
-                                                    fulltext=fulltext))
-            target = t["target_length"] or 1000
-            if material_total < THIN_MATERIAL_CHARS:
-                target = min(target, THIN_LENGTH_CAP)
-            if fulltext and conf.paper_deepread_length:
-                # 精读专题：篇幅放宽，目标是把论文讲明白（材料有原文撑得起）
-                target = max(target, conf.paper_deepread_length)
-            # 经典鉴赏走导览员模板（自带栏目语域，不注入新闻向 style.md）：
-            # 艺术=美术馆导览员，设计=设计博物馆导览员；经典重读在
-            # classic_paper_board，不在此列，仍走论文精读线
-            tpl = "writer"
-            if (t["thread_key"] or "").startswith("classic-"):
-                if board == conf.classic_board:
-                    tpl = "writer_classic_art"
-                elif board == conf.classic_design_board:
-                    tpl = "writer_classic_design"
-            return render_prompt(
-                tpl, board_name=board_name, topic_title=t["title"],
-                reason=t["reason"] or "（主编未附理由）", target_length=target,
-                check_block=check_block(t["check_notes"]),
-                background_block=background_block(t["background"]),
-                images_block=img_block,
-                materials_block=materials_block(rows, per_item_limit=6000,
-                                                fulltext=fulltext))
+        def _build(img_block: str) -> tuple[str, str]:
+            return writing.build_writer_prompt(conf, conn, kind, t, rows, fulltext, prep,
+                                               board_name, issue_date, img_block, total)
 
         t0 = time.time()
         try:
-            prompt = _build_prompt(images_block(numbered, is_brief=is_brief,
-                                                multi=multi_image))
+            prompt, role = _build(images_block(numbered, is_brief=is_brief, multi=multi_image))
             try:
-                result = complete_json(backend, prompt, role="writer",
-                                       images=img_paths)
+                result = complete_json(backend, prompt, role=role, images=img_paths)
             except LLMError:
                 if not img_paths:
                     raise
                 # 带图调用失败（附件/多模态偶发问题）→ 摘图重试一次，本篇降级不审选
                 numbered = []
-                result = complete_json(
-                    backend, _build_prompt(images_block([])), role="writer")
+                prompt, role = _build(images_block([]))
+                result = complete_json(backend, prompt, role=role)
         finally:
             for p in img_paths:
                 p.unlink(missing_ok=True)
         # 防御性清洗：文末孤立的空标题标记（模型输出截断残渣，避免渲染出空标题）
         body_md = re.sub(r"(?:\n#{1,6}[ \t]*)+\s*$", "", (result.get("body_md") or "")).rstrip()
+        # 标题：写稿模型把标题写在正文第一行；页面已用 topics.title 作 H1，正文里剥掉。
+        # 专题与经典采用写稿标题（看完材料、带着主张定的），编辑原标题存 prep 供回拨还原
+        new_title, body_md = writing.split_title(body_md)
+        body_md, post = writing.postprocess(backend, kind, t, rows, fulltext, prep, body_md, say=log)
+        if new_title and not is_brief and 4 <= len(new_title) <= 40 and new_title != t["title"]:
+            conn.execute("UPDATE topics SET title=? WHERE id=?", (new_title, t["id"]))
         # 卡片摘要防漏插图令牌（令牌只在正文里有意义，导出期才解析）
         card = _CARD_IMG_TOKEN_RE.sub("", result.get("card_summary", ""))
         conn.execute(
@@ -1890,12 +1866,17 @@ def stage_writer(conn, conf: AppConfig, backend: LLMBackend, board: str,
              json.dumps([r["image_url"] for r in rows if r["image_url"]][:3]),
              (json.dumps({"kept": []}) if all_junk and not numbered
               else _parse_image_plan(result, numbered)),
-             json.dumps({"role": "writer", "elapsed_s": round(time.time() - t0, 1),
-                         "material_chars": material_total,
+             json.dumps({"role": role, "kind": kind, "elapsed_s": round(time.time() - t0, 1),
+                         "material_chars": total,
+                         **({"arc": result["arc"]} if result.get("arc") else {}),
+                         **writing.think_meta(prep), **post,
                          **({"images_reviewed": len(numbered)} if numbered else {}),
-                         **({"images_all_junk": True} if all_junk else {})}),
+                         **({"images_all_junk": True} if all_junk else {})},
+                        ensure_ascii=False),
              utcnow_iso()))
         conn.commit()
+        log(f"[writer] {t['id']} {kind} {len(body_md)} 字"
+            + (f" · 防御 {post['defense']['score']}" if post.get("defense") else ""))
         if own:
             ft_refs[own["id"]] -= 1
         # 原文用完即删（省磁盘；断点续跑安全——写失败时文件保留供重试）；

@@ -24,12 +24,12 @@ _SIGNAL_KEYS = ("hf_upvotes", "hn_points", "stars_today", "hf_likes",
 
 
 def render_prompt(name: str, **vars) -> str:
-    if name in ("writer", "writer_brief"):  # 文风基调单独维护，注入撰写模板
+    text = (CONFIG_DIR / "prompts" / f"{name}.md").read_text(encoding="utf-8")
+    if "${style_block}" in text:  # 文风基调（全刊口径）单独维护，注入用到它的撰写模板
         vars.setdefault(
             "style_block",
             (CONFIG_DIR / "prompts" / "style.md").read_text(encoding="utf-8").strip())
-    tpl = Template((CONFIG_DIR / "prompts" / f"{name}.md").read_text(encoding="utf-8"))
-    return tpl.substitute(**vars)
+    return Template(text).substitute(**vars)
 
 
 def profile_block(profile: Profile) -> str:

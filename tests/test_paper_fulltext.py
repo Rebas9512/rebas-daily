@@ -227,17 +227,17 @@ class TestMaterialsBlock:
     def test_writer_template_renders_with_fulltext(self):
         # 改提示词模板后必跑模板渲染测试（2026-07-04 $ 转义教训）
         prompt = render_prompt(
-            "writer", board_name="学术", topic_title="T", reason="R",
-            target_length=1200, check_block="（无核查数据）",
+            "writer_explain", board_name="学术", topic_title="T", reason="R",
+            target_length=1200, check_block="（无）", plan_block="（无）", think_block="（无）",
             background_block="（无背景材料）", images_block="（本篇无图片材料）",
             materials_block=materials_block(self.ROWS, fulltext={1: "全文"}))
-        assert "论文原文精读材料" in prompt and "以原文为准" in prompt
+        assert "论文原文精读材料" in prompt and "以原文为准" in prompt and "精读专题" in prompt
 
     def test_brief_template_renders_with_fulltext(self):
         # 论文类速览也精读（2026-07-06）：速览模板带原文时给"挑最有价值一点"指引
         prompt = render_prompt(
             "writer_brief", board_name="学术", topic_title="T", reason="R",
-            target_length=300, background_block="（无背景材料）",
+            target_length=300, max_length=350, background_block="（无背景材料）",
             images_block="（本篇无图片材料）",
             materials_block=materials_block(self.ROWS, fulltext={1: "全文"}))
         assert "论文原文精读材料" in prompt

@@ -72,25 +72,34 @@ class TestPromptTemplates:
         assert "wiki_title" in classic and "经典" in classic
         assert "油画日" in classic and "自由日" in classic   # 双规则常驻模板可编辑
         from rebas.agents.prompts import images_block
-        writer = render_prompt("writer", board_name=p.name, topic_title="T",
-                               reason="r", target_length=1000,
-                               check_block="- ...", background_block="- R-hat：...",
-                               images_block=images_block(
-                                   [(1, "https://x.com/a.jpg")]),
-                               materials_block="[S1] ...")
-        assert "最多 3 条要点" in writer and "card_summary" in writer
-        assert "写作基调" in writer      # style.md 自动注入
-        assert "背景材料" in writer and "- R-hat：..." in writer
-        assert "images_keep" in writer and "图片编辑" in writer  # 图片审选协议
-        assert "IMG编号" in writer                                # 正文插图令牌
-        brief = render_prompt("writer_brief", board_name=p.name, topic_title="T",
-                              reason="r", target_length=300,
-                              background_block="（无背景材料）",
-                              images_block=images_block([], is_brief=True),
-                              materials_block="[S1] ...")
-        assert "card_summary" in brief and "不用小标题" in brief
-        assert "写作基调" in brief       # style.md 同样注入速览模板
-        assert "本篇无图片材料" in brief  # 无图时材料块为占位说明
+        img = images_block([(1, "https://x.com/a.jpg")])
+        common = dict(board_name=p.name, topic_title="T", reason="r",
+                      background_block="- R-hat：...", materials_block="[S1] ...")
+        # 2026-11-29 叙事化改版：解释型/叙事型/速览/快讯四个新闻写稿模板
+        for name, extra in [("writer_explain", {}), ("writer_narrative", {})]:
+            w = render_prompt(name, target_length=1200, check_block="（无）", plan_block="- 体裁：explain",
+                              think_block="- claim：X", images_block=img, **common, **extra)
+            assert "全刊口径" in w and "金句要省着用" in w   # style.md 自动注入（含金句限额）
+            assert "- R-hat：..." in w and "- claim：X" in w
+            assert "images_keep" in w and "图片编辑" in w and "IMG编号" in w  # 图片审选协议
+        narrative = render_prompt("writer_narrative", target_length=1500, check_block="（无）",
+                                  plan_block="-", think_block="-", images_block=img, **common)
+        assert "你知道的一切" in narrative and "引号里的原话，必须出自材料" in narrative  # v4 口径+底线
+        brief = render_prompt("writer_brief", target_length=300, max_length=350,
+                              images_block=images_block([], is_brief=True), **common)
+        assert "card_summary" in brief and "全刊口径" in brief and "本篇无图片材料" in brief
+        flash = render_prompt("writer_flash", images_block=images_block([], is_brief=True), **common)
+        assert "card_summary" in flash and "images_keep" in flash
+        think = render_prompt("think", plan_block="（无）", anchor_bank="- 问法", used_block="（无）", **common)
+        assert "编辑部在乎什么" in think and '"anchor"' in think and "strength" not in think
+        layout = render_prompt("layout", board_name=p.name, topics_block="### [T1] ...")
+        assert "新闻主干" in layout and "【次要】" in layout and "strength" not in layout
+        audit = render_prompt("audit_story", body_md="正文", materials_all="[S1] ...")
+        assert "多余的金句" in audit and "只删不软" in audit
+        assert "flagged" not in render_prompt("dehedge", flagged="- 句", body_md="正文")
+        main = render_prompt("research_story_main", board_name=p.name, reader_block=reader_block(p),
+                             topic_title="T", reason="r", excerpt="[S1] ...", stories_max=8)
+        assert '"items"' in main
         classic_d = render_prompt("editor_classic_design",
                                   day_rule="今天是平面设计日",
                                   done_block="- 红蓝椅", retry_block="")
@@ -98,22 +107,22 @@ class TestPromptTemplates:
         assert "产品与工业设计日" in classic_d and "自由日" in classic_d  # 轮换表可编辑
         docent_d = render_prompt("writer_classic_design", board_name="设计",
                                  topic_title="红蓝椅 — Rietveld", reason="r",
-                                 target_length=1800,
+                                 target_length=1800, think_block="（无）", recent_arcs="（无记录）",
                                  check_block="- ...", background_block="- 风格派：...",
                                  images_block=images_block(
                                      [(1, "https://x.com/a.jpg")]),
                                  materials_block="[S1] ...")
-        assert "设计博物馆" in docent_d and "事实铁律" in docent_d
+        assert "设计博物馆" in docent_d and "事实底线" in docent_d and "金句要省着用" in docent_d
         assert "写作基调" not in docent_d   # 同艺术版：自带语域不注入 style.md
         assert "images_keep" in docent_d and "card_summary" in docent_d
         docent = render_prompt("writer_classic_art", board_name="艺术",
                                topic_title="宫娥 — 委拉斯开兹", reason="r",
-                               target_length=1800,
+                               target_length=1800, think_block="（无）", recent_arcs="（无记录）",
                                check_block="- ...", background_block="- 巴洛克：...",
                                images_block=images_block(
                                    [(1, "https://x.com/a.jpg")]),
                                materials_block="[S1] ...")
-        assert "导览员" in docent and "事实铁律" in docent   # 栏目语域 + 纪律不放松
+        assert "导览员" in docent and "事实底线" in docent   # 栏目语域 + 纪律不放松
         assert "写作基调" not in docent   # 不注入新闻向 style.md（自带语域）
         assert "images_keep" in docent and "card_summary" in docent  # 输出契约一致
 
@@ -223,13 +232,27 @@ def test_pipeline_status_order():
             < STAGES.index("checker") < STAGES.index("writer"))
 
 
+# 撰写准备与核稿角色（2026-11-29 叙事化改版）：测试默认给最小合法回复，不占用写稿回复队列
+_PREP_REPLIES = {
+    "story_researcher": '{"items": [], "gaps": [], "assessment": "无"}',
+    "thinker": '{"anchor": {"id": "无"}, "move": "", "question": "", "claim": ""}',
+    "layout": '{"plans": []}',
+    "auditor": '{"checks": [], "summary": "无", "revised_body_md": ""}',
+}
+
+
 class _FakeBackend:
-    def __init__(self, *outputs):
+    def __init__(self, *outputs, prep_replies=None):
         self.outputs = list(outputs)
         self.prompts = []
         self.images = []          # 每次调用收到的图片附件路径（撰写期图片审选）
+        self.roles = []
+        self.prep_replies = _PREP_REPLIES if prep_replies is None else prep_replies
 
     def complete(self, prompt, *, role="default", images=()):
+        self.roles.append(role)
+        if role in self.prep_replies:
+            return self.prep_replies[role]
         self.prompts.append(prompt)
         self.images.append(tuple(images))
         return self.outputs.pop(0)
@@ -1540,8 +1563,8 @@ def test_stage_writer_classic_art_docent_template(tmp_path):
         "written": 2}
     docent = next(p for p in backend.prompts if "经典鉴赏" in p)
     regular = next(p for p in backend.prompts if "经典鉴赏" not in p)
-    assert "导览员" in docent and "写作基调" not in docent
-    assert "导览员" not in regular and "写作基调" in regular
+    assert "导览员" in docent and "全刊口径" not in docent
+    assert "导览员" not in regular and "全刊口径" in regular
 
 
 def test_stage_writer_classic_design_docent_template(tmp_path):
