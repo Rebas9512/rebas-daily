@@ -134,3 +134,36 @@ def test_think_anchor_cap_retries(tmp_path):
     assert len(think_prompts) == 2 and "锚点 4 本期已经用满两次" in think_prompts[1]
     prep = json.loads(conn.execute("SELECT prep FROM topics WHERE thread_key='k1'").fetchone()["prep"])
     assert prep["think"]["anchor"]["id"] == "7"
+
+
+class _FlakyBackend(_RoleBackend):
+    """指定角色第一次调用抛错（模拟额度耗尽），之后正常。"""
+
+    def __init__(self, fail_roles, **kw):
+        super().__init__(**kw)
+        self.fail_roles = set(fail_roles)
+
+    def complete(self, prompt, *, role="default", images=()):
+        if role in self.fail_roles:
+            self.fail_roles.discard(role)
+            self.calls.append((role, prompt))
+            raise RuntimeError("You've hit your usage limit")
+        return super().complete(prompt, role=role, images=images)
+
+
+def test_failed_prep_retried_on_resume(tmp_path):
+    from rebas.agents import writing as w
+    conn, conf = _seed(tmp_path, [("编辑标题", "gulag", "feature", "headline")])
+    t = conn.execute("SELECT * FROM topics").fetchone()
+    rows = {t["id"]: []}
+    think = {"anchor": {"id": "13"}, "move": "拆成条件", "claim": "c", "rival": {}, "hinge": {}}
+    be = _FlakyBackend({"story_researcher", "thinker", "layout"}, thinks=[think],
+                       plans=[{"id": t["id"], "mode": "narrative", "length": 1600}])
+    p1 = w.prepare_board(conn, conf, be, "art", "艺术", "2026-01-01", [t], rows, {}, say=lambda *_: None)[t["id"]]
+    assert p1["main"].get("error") and p1["think"].get("error") and p1["plan"].get("error")
+    assert w.issue_used(conn, "2026-01-01") == []                  # 失败的思考不占本期锚点
+    t = conn.execute("SELECT * FROM topics").fetchone()            # 断点续跑：带 error 的三步都重做
+    p2 = w.prepare_board(conn, conf, be, "art", "艺术", "2026-01-01", [t], rows, {}, say=lambda *_: None)[t["id"]]
+    assert not p2["main"].get("error") and p2["main"]["items"]
+    assert p2["think"]["anchor"]["id"] == "13" and p2["plan"]["mode"] == "narrative"
+    assert "error" not in p2["plan"]

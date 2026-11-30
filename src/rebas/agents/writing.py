@@ -203,7 +203,7 @@ def issue_used(conn, issue_date: str) -> list[dict]:
     for r in conn.execute("SELECT id, board, title, prep FROM topics WHERE issue_date=?"
                           " AND prep IS NOT NULL ORDER BY id", (issue_date,)).fetchall():
         th = load_prep(r).get("think")
-        if not th:
+        if not th or th.get("error"):
             continue
         out.append({"board": load_profile(r["board"]).name.split(" ")[0], "title": r["title"],
                     "anchor": str((th.get("anchor") or {}).get("id") or "无"),
@@ -332,7 +332,8 @@ def is_classic(conf, topic_row) -> bool:
 
 def prepare_board(conn, conf, backend, board: str, board_name: str, issue_date: str,
                   topics: list, rows_of: dict, fts: dict, say=log.info) -> dict[int, dict]:
-    """主料背调 → 主笔思考 → 版面编辑。产物落 topics.prep，已有的跳过（断点续跑零重复）。"""
+    """主料背调 → 主笔思考 → 版面编辑。产物落 topics.prep，已有的跳过（断点续跑零重复）；
+    带 error 的（额度耗尽、超时等调用失败时的降级产物）下次续跑重做，不让一次失败永久降级。"""
     preps = {t["id"]: load_prep(t) for t in topics}
     for t in topics:
         preps[t["id"]].setdefault("editor_title", t["title"])
@@ -342,7 +343,7 @@ def prepare_board(conn, conf, backend, board: str, board_name: str, issue_date: 
     # 1. 故事主料背调：头条（论文精读题除外）与经典鉴赏
     for t in feats + classics:
         p = preps[t["id"]]
-        if "main" in p:
+        if "main" in p and not p["main"].get("error"):
             continue
         headline_story = t["slot"] == "headline" and not fts.get(t["id"])
         if not (headline_story or t in classics):
@@ -359,7 +360,7 @@ def prepare_board(conn, conf, backend, board: str, board_name: str, issue_date: 
     used = issue_used(conn, issue_date)
     for t in sorted(feats + classics, key=lambda t: (t["slot"] != "headline", t["id"])):
         p = preps[t["id"]]
-        if "think" in p:
+        if "think" in p and not p["think"].get("error"):
             continue
         try:
             p["think"] = think_with_caps(backend, t, rows_of[t["id"]], fts.get(t["id"]) or {},
@@ -376,17 +377,19 @@ def prepare_board(conn, conf, backend, board: str, board_name: str, issue_date: 
             f"{(th.get('anchor') or {}).get('id')} · {th.get('move')}")
 
     # 3. 版面编辑：本板块还没有计划的专题一次排
-    todo = [t for t in feats if "plan" not in preps[t["id"]]]
+    todo = [t for t in feats if "plan" not in preps[t["id"]] or preps[t["id"]]["plan"].get("error")]
     if todo:
+        failed = None
         try:
             plans = layout_board(backend, board_name, todo, rows_of, fts, preps)
         except Exception as e:  # noqa: BLE001 —— 版面失败 → 各篇按解释型写
-            plans = {}
+            plans, failed = {}, str(e)[:200]
             say(f"[writer] 版面编辑失败（按解释型继续）：{e}")
         for t in todo:
             p = preps[t["id"]]
             raw = plans.get(t["id"]) or {"mode": "explain", "length": t["target_length"] or 1200,
-                                         "guard": "版面无计划 → 解释型"}
+                                         "guard": "版面无计划 → 解释型",
+                                         **({"error": failed} if failed else {})}
             p["plan"] = guard_plan(raw, t, len((p.get("main") or {}).get("items") or []))
             save_prep(conn, t["id"], p)
             say(f"[writer] 版面 {t['id']}：{p['plan'].get('mode')} {p['plan'].get('length')}"
