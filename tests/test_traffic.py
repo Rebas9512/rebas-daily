@@ -124,7 +124,8 @@ class TestRollupAndSummary:
                      (yesterday, 3700, 1000, 70, 2_800_000, "t"))
         s = traffic.summary(conn, TZ, days=30)
         assert len(s["daily"]) == 30
-        assert s["today"] == {"uv": 2, "pv": 3, "week_uv": 3, "ppv": 1.5}
+        assert s["today"] == {"uv": 2, "pv": 3, "week_uv": 3, "ppv": 1.5, "max_pages": 2,
+                              "one_page_share": 50, "bot_uv": 0}
         assert s["yesterday"]["zone_uv"] == 1000
         assert s["yesterday"]["real_ratio"] == 0.1     # 1 / 1000
         assert s["hours"][9] == 2 and s["hours"][21] == 1
@@ -133,6 +134,27 @@ class TestRollupAndSummary:
         assert s["referrers"][0]["referrer"] == "news.ycombinator.com"
         assert {c["country"] for c in s["countries"]} == {"US", "DE"}
         assert s["has_zone"]
+
+    def test_summary_separates_suspected_bots(self, conn):
+        """2026-11-29：每次浏览都是 ≥2 天前的归档页且无站外来路的访客日 = 疑似爬虫，不计真人。"""
+        from datetime import date, timedelta
+        today = _local_date()
+        old = (date.fromisoformat(today) - timedelta(days=10)).isoformat()
+        self.seed(conn, today, "bot1", f"/topic-{old}-tech-x")
+        self.seed(conn, today, "bot1", f"/issue-{old}")
+        self.seed(conn, today, "bot2", f"/design-{old}")
+        self.seed(conn, today, "hum1", f"/topic-{old}-tech-x", referrer="www.google.com")  # 搜索来的真人
+        self.seed(conn, today, "hum2", "/")
+        self.seed(conn, today, "hum2", f"/topic-{old}-tech-x")                           # 从首页翻进旧文
+        conn.execute("INSERT INTO issues (issue_date, kind, status, updated_at) VALUES (?,?,?,?)",
+                     (old, "daily", "rendered", "t"))
+        conn.execute("INSERT INTO topics (issue_date, board, title, thread_key, item_ids, decision,"
+                     " created_at) VALUES (?,?,?,?,?,?,?)", (old, "tech", "库里的标题", "x", "[]", "feature", "t"))
+        s = traffic.summary(conn, TZ, days=7)
+        assert s["today"]["uv"] == 2 and s["today"]["bot_uv"] == 2 and s["today"]["max_pages"] == 2
+        assert s["pages"][0] == {"title": "库里的标题", "issue": old, "pv": 2, "uv": 2}
+        assert s["current"]["issue"] == old and s["current"]["articles"][0]["pv"] == 2
+        assert sum(s["hours_today"]) == 3
 
     def test_summary_merges_rolled_up_days(self, conn):
         d = _local_date(5)

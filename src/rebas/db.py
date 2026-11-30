@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from pathlib import Path
 
@@ -380,6 +381,49 @@ def gnews_cache_put(conn: sqlite3.Connection, gnews_url: str, real_url: str) -> 
 
 # ---------- 流量监控（2026-07-23，见 admin/traffic.py） ----------
 
+_DATED_PATH_RE = re.compile(r"(\d{4}-\d{2}-\d{2})")
+ARCHIVE_BOT_MIN_AGE_DAYS = 2   # 归档页 = 路径日期早于浏览日 N 天以上的文章/期次/板块日期页
+
+
+def suspected_bot_keys(rows) -> set[tuple[str, str]]:
+    """疑似爬虫的访客日 {(date, visitor)}（2026-11-29）。
+
+    11-18 起有执行 JS 的爬虫混进信标（93% CN、全桌面、无来路、24h 均匀、只遍历往期归档），
+    UA 黑名单拦不住。判据：该访客当天**每一次**浏览都落在归档页（路径里的日期早于浏览日
+    ≥2 天），且**没有任何**站外来路。真人一般从首页/当期进来，或带搜索/社交来路；
+    收藏夹直达旧文的真人会被误判，代价可接受。rows 需含 date/visitor/path/referrer。"""
+    from datetime import date
+    ok: dict[tuple[str, str], bool] = {}
+    for r in rows:
+        k = (r["date"], r["visitor"])
+        arch = False
+        m = _DATED_PATH_RE.search(r["path"] or "")
+        if m:
+            try:
+                arch = (date.fromisoformat(r["date"]) - date.fromisoformat(m.group(1))).days \
+                    >= ARCHIVE_BOT_MIN_AGE_DAYS
+            except ValueError:
+                arch = False
+        ok[k] = ok.get(k, True) and arch and not r["referrer"]
+    return {k for k, v in ok.items() if v}
+
+
+def human_day_stats(rows) -> dict:
+    """一天的信标行 → 真人/疑似爬虫拆分统计（监控页与 rollup 共用口径）。"""
+    bots = suspected_bot_keys(rows)
+    per: dict[str, int] = {}
+    bot_pv = 0
+    for r in rows:
+        if (r["date"], r["visitor"]) in bots:
+            bot_pv += 1
+        else:
+            per[r["visitor"]] = per.get(r["visitor"], 0) + 1
+    pages = sorted(per.values())
+    return {"uv": len(pages), "pv": sum(pages), "max_pages": pages[-1] if pages else 0,
+            "one_page": sum(1 for n in pages if n == 1),
+            "bot_uv": len(bots), "bot_pv": bot_pv}
+
+
 def traffic_rollup(conn: sqlite3.Connection, before_date: str) -> int:
     """把 before_date 之前的 page_views 聚成 traffic_daily 后删原始行（prune 调用）。
 
@@ -395,6 +439,9 @@ def traffic_rollup(conn: sqlite3.Connection, before_date: str) -> int:
             "SELECT count(DISTINCT visitor), count(*) FROM page_views WHERE date=?",
             (d,)).fetchone()
         detail = {}
+        # 2026-11-29：真人/疑似爬虫拆分与单人最大页数，滚出保留窗后照样可查
+        detail["human"] = human_day_stats(conn.execute(
+            "SELECT date, visitor, path, referrer FROM page_views WHERE date=?", (d,)).fetchall())
         for col in ("country", "device"):
             detail[col] = {r[0]: r[1] for r in conn.execute(
                 f"SELECT {col}, count(*) FROM page_views WHERE date=?"

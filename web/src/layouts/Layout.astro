@@ -29,6 +29,8 @@ const { title, description, active, issueLabel, issueDate } = Astro.props;
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <meta name="theme-color" content="#f1f1f0" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#232322" media="(prefers-color-scheme: dark)" />
+    <!-- title 必须在信标脚本之前：信标读 document.title（2026-11-29 修：此前放在 head 末尾，标题全为空） -->
+    <title>{title}</title>
     <script is:inline>
       // PWA 渐进增强：仅 https 下注册（file:// 直开与老浏览器自动跳过），页面渲染不依赖 JS
       if ("serviceWorker" in navigator && location.protocol === "https:")
@@ -46,7 +48,6 @@ const { title, description, active, issueLabel, issueDate } = Astro.props;
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600&family=Noto+Sans+SC:wght@400;500&display=swap"
     />
-    <title>{title}</title>
   </head>
   <body>
     <Masthead active={active} issueLabel={issueLabel} issueDate={issueDate} />

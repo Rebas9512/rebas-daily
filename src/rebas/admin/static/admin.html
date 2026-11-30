@@ -353,34 +353,68 @@ async function renderStatus() {
 }
 
 /* ================= 流量 ================= */
-// 双线趋势：真实 UV（信标）实线 vs CF zone UV（含爬虫）虚线；zone 有断档按段画
+// 折线工具：按段画（null 断开）
+function _path(rows, key, xs, ys) {
+  let d='', pen=false;
+  rows.forEach((r,i)=>{ const v = typeof key==='function' ? key(r,i) : r[key];
+    if (v==null) { pen=false; return; }
+    d += `${pen?'L':'M'}${xs(i).toFixed(1)},${ys(v).toFixed(1)}`; pen=true; });
+  return d;
+}
+// 主趋势（2026-11-29 改）：只画真人——UV 实线 + PV 柱，纵轴按真人量级；CF 与疑似爬虫移到对照小图
 function lineChart(daily) {
   const W=940, H=190, P={l:40,r:14,t:12,b:22};
-  const xs = i => P.l + i*(W-P.l-P.r)/Math.max(1, daily.length-1);
-  const max = Math.max(1, ...daily.map(d=>Math.max(d.uv||0, d.zone_uv||0)));
+  const n = daily.length, bw = (W-P.l-P.r)/Math.max(1,n);
+  const xs = i => P.l + bw*(i+0.5);
+  const max = Math.max(1, ...daily.map(d=>Math.max(d.uv||0, d.pv||0)));
   const ys = v => P.t + (H-P.t-P.b)*(1 - v/max);
-  const path = key => {
-    let d='', pen=false;
-    daily.forEach((r,i)=>{
-      if (r[key]==null) { pen=false; return; }
-      d += `${pen?'L':'M'}${xs(i).toFixed(1)},${ys(r[key]).toFixed(1)}`; pen=true;
-    });
-    return d;
-  };
   const grid = [0,.5,1].map(f=>{ const y=ys(max*f);
     return `<line x1="${P.l}" y1="${y}" x2="${W-P.r}" y2="${y}" stroke="var(--hairline)" stroke-dasharray="2 4"/>
       <text x="${P.l-6}" y="${y+3}" text-anchor="end">${Math.round(max*f)}</text>`; }).join('');
-  const step = daily.length>40 ? 14 : 7;
-  const ticks = daily.map((r,i)=> (daily.length-1-i)%step ? '' :
+  const bars = daily.map((r,i)=>`<rect x="${(xs(i)-bw*0.32).toFixed(1)}" y="${ys(r.pv||0).toFixed(1)}"
+    width="${(bw*0.64).toFixed(1)}" height="${(H-P.b-ys(r.pv||0)).toFixed(1)}" rx="1.5" fill="var(--secondary)" opacity="0.35">
+    <title>${r.date} — 真人 ${r.uv} 人 / ${r.pv} 次浏览${r.max_pages?`，单人最多 ${r.max_pages} 页`:''}</title></rect>`).join('');
+  const step = n>40 ? 14 : 7;
+  const ticks = daily.map((r,i)=> (n-1-i)%step ? '' :
     `<text x="${xs(i)}" y="${H-6}" text-anchor="middle">${r.date.slice(5)}</text>`).join('');
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="真人访客趋势">
+    ${grid}${ticks}${bars}
+    <path d="${_path(daily,'uv',xs,ys)}" fill="none" stroke="var(--accent)" stroke-width="1.8"/>
+  </svg><div class="legend"><span><i style="background:var(--accent)"></i>真人访客 UV</span>
+    <span><i style="background:var(--secondary);opacity:.35"></i>真人页面浏览 PV</span></div></div>`;
+}
+// 对照小图：CF 总访客（含爬虫，T+1）与信标里的疑似爬虫，各自纵轴量级不同，单独成图
+function zoneChart(daily) {
+  const W=940, H=120, P={l:40,r:14,t:10,b:20};
+  const n = daily.length, xs = i => P.l + i*(W-P.l-P.r)/Math.max(1, n-1);
+  const max = Math.max(1, ...daily.map(d=>Math.max(d.zone_uv||0, d.bot_uv||0)));
+  const ys = v => P.t + (H-P.t-P.b)*(1 - v/max);
   const hasZone = daily.some(r=>r.zone_uv!=null);
-  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="访客趋势">
-    ${grid}${ticks}
-    ${hasZone?`<path d="${path('zone_uv')}" fill="none" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="5 4"/>`:''}
-    <path d="${path('uv')}" fill="none" stroke="var(--accent)" stroke-width="1.8"/>
-  </svg><div class="legend"><span><i style="background:var(--accent)"></i>真实访客（信标）</span>
-    ${hasZone?'<span><i style="background:var(--muted)"></i>CF 总访客（含爬虫，T+1）</span>'
-             :'<span>CF 对照层未接入——配好 CLOUDFLARE_ANALYTICS_TOKEN 后出现第二条线</span>'}</div></div>`;
+  const step = n>40 ? 14 : 7;
+  const ticks = daily.map((r,i)=> (n-1-i)%step ? '' :
+    `<text x="${xs(i)}" y="${H-5}" text-anchor="middle">${r.date.slice(5)}</text>`).join('');
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="对照层">
+    <text x="${P.l-6}" y="${ys(max)+3}" text-anchor="end">${max}</text>${ticks}
+    ${hasZone?`<path d="${_path(daily,'zone_uv',xs,ys)}" fill="none" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="5 4"/>`:''}
+    <path d="${_path(daily,'bot_uv',xs,ys)}" fill="none" stroke="var(--secondary)" stroke-width="1.3"/>
+  </svg><div class="legend">${hasZone?'<span><i style="background:var(--muted)"></i>CF 总访客（含爬虫，T+1）</span>':''}
+    <span><i style="background:var(--secondary)"></i>信标里的疑似爬虫（每次浏览都是 ≥2 天前的归档页、且无站外来路）</span></div></div>`;
+}
+// 今日走势：今天每小时真人浏览（柱）vs 昨天（虚线）
+function todayChart(today, yday) {
+  const W=940, H=150, P={l:40,r:14,t:12,b:20}, n=24, bw=(W-P.l-P.r)/n;
+  const max = Math.max(1, ...today, ...yday);
+  const ys = v => P.t + (H-P.t-P.b)*(1 - v/max);
+  const xs = h => P.l + h*bw + bw/2;
+  const bars = today.map((v,h)=>`<rect x="${(P.l+h*bw+2).toFixed(1)}" y="${ys(v).toFixed(1)}"
+    width="${(bw-4).toFixed(1)}" height="${(H-P.b-ys(v)).toFixed(1)}" rx="1.5" fill="var(--accent)" opacity="0.7">
+    <title>今天 ${h}:00 — ${v} 次 · 昨天 ${yday[h]} 次</title></rect>`).join('');
+  const ticks = [0,6,12,18,23].map(h=>`<text x="${xs(h).toFixed(1)}" y="${H-5}" text-anchor="middle">${h}时</text>`).join('');
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="今日走势">
+    <text x="${P.l-6}" y="${ys(max)+3}" text-anchor="end">${max}</text>${bars}
+    <path d="${_path(yday,(v)=>v,xs,ys)}" fill="none" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="4 4"/>${ticks}
+  </svg><div class="legend"><span><i style="background:var(--accent);opacity:.7"></i>今天（真人浏览）</span>
+    <span><i style="background:var(--muted)"></i>昨天同时段</span></div></div>`;
 }
 // 24 小时分布：近 7 日 PV 按刊历时区小时聚合；虚线=五个出刊批次时刻
 function hourChart(hours) {
@@ -396,7 +430,7 @@ function hourChart(hours) {
   const ticks = [0,6,12,18,23].map(h=>`<text x="${(P.l+h*bw+bw/2).toFixed(1)}" y="${H-5}" text-anchor="middle">${h}时</text>`).join('');
   return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="时段分布">
     <text x="${P.l-6}" y="${ys(max)+3}" text-anchor="end">${max}</text>${bars}${marks}${ticks}
-  </svg><div class="legend"><span><i style="background:var(--secondary);opacity:.55"></i>近 7 日页面浏览</span>
+  </svg><div class="legend"><span><i style="background:var(--secondary);opacity:.55"></i>近 7 日真人页面浏览</span>
     <span><i style="background:var(--accent)"></i>出刊批次时刻（刊历 ${'America/Chicago'.split('/')[1]}）</span></div></div>`;
 }
 
@@ -411,29 +445,41 @@ async function renderTraffic(days=30) {
   const tile = (label, v, sub='') => `<div class="card"><span class="mono">${label}</span><br>
     <b>${v}</b>${sub?`<div style="font-size:12.5px;color:var(--muted)">${sub}</div>`:''}</div>`;
   m.innerHTML = `
-    ${secHead(1,'TODAY','今日牌面','信标数据=执行了 JS 的真实浏览器；CF 对照含爬虫。今日 zone 行 T+1 才有，占比按昨日算。')}
+    ${secHead(1,'TODAY','今日牌面','全部按真人口径：信标数据（执行了 JS 的浏览器）去掉疑似爬虫——某访客当天每次浏览都是 ≥2 天前的归档页、且没有站外来路。CF 对照含爬虫，T+1 才有，占比按昨日算。')}
     <div class="cards">
-      ${tile('真实访客 UV', fmt(s.today.uv))}
+      ${tile('真人访客 UV', fmt(s.today.uv), '另有疑似爬虫 '+fmt(s.today.bot_uv))}
       ${tile('页面浏览 PV', fmt(s.today.pv), '人均 '+s.today.ppv+' 页')}
-      ${tile('近 7 日访客', fmt(s.today.week_uv), '按日去重累计')}
+      ${tile('单人最多', fmt(s.today.max_pages)+' 页', s.today.one_page_share==null?'今日暂无真人':'只看 1 页的占 '+s.today.one_page_share+'%')}
+      ${tile('近 7 日访客', fmt(s.today.week_uv), '真人，按日去重累计')}
       ${tile('昨日真实占比', s.yesterday.real_ratio==null?'—':s.yesterday.real_ratio+'%',
              s.yesterday.zone_uv==null?'待 CF 对照层接入':'昨日 CF 总 UV '+fmt(s.yesterday.zone_uv))}
-      ${tile('移动端占比', (mob+dsk)?Math.round(mob/(mob+dsk)*100)+'%':'—', '近 7 日访客')}
+      ${tile('移动端占比', (mob+dsk)?Math.round(mob/(mob+dsk)*100)+'%':'—', '近 7 日真人访客')}
     </div></section>
 
-    ${secHead(2,'TREND','访客趋势 · '+s.days+' 天')}
-    ${lineChart(s.daily)}</section>
+    ${secHead(2,'TREND','真人访客趋势 · '+s.days+' 天','柱=页面浏览，线=访客；悬停看当天单人最多页数。下方小图是对照层：CF 总量与信标里的疑似爬虫。')}
+    ${lineChart(s.daily)}
+    ${zoneChart(s.daily)}</section>
 
-    ${secHead(3,'HOURS','时段分布 · 近 7 日')}
+    ${secHead(3,'HOURS','今日走势 · 按小时')}
+    ${todayChart(s.hours_today, s.hours_yesterday)}
     ${hourChart(s.hours)}</section>
 
-    ${secHead(4,'PAGES','文章热度 · 近 7 日','文章页（topic-*）按标题聚合；标题取自页面 title。')}
+    ${secHead(4,'PAGES','文章热度','真人浏览；标题与期次取自库里的选题。')}
+    ${s.current?`<p class="sec__note" style="margin-top:14px">当期 ${esc(s.current.issue)}：${s.current.total} 篇里有 ${s.current.read} 篇被读过</p>
+    <div class="scrollx"><table>
+      <tr><th>#</th><th>当期文章</th><th>板块</th><th class="num">PV</th><th class="num">UV</th></tr>
+      ${s.current.articles.map((a,i)=>`<tr><td class="mono">${i+1}</td>
+        <td style="color:var(--ink)">${esc(a.title)}${a.decision==='brief'?' <span class="mono" style="font-size:10px;color:var(--muted)">速览</span>':''}</td>
+        <td class="mono" style="font-size:10px">${esc(a.board)}</td>
+        <td class="num">${a.pv}</td><td class="num">${a.uv}</td></tr>`).join('')}
+    </table></div>`:''}
     ${s.pages.length?`<div class="scrollx"><table>
-      <tr><th>#</th><th>文章</th><th class="num">PV</th><th class="num">UV</th></tr>
+      <tr><th>#</th><th>近 7 日</th><th>期次</th><th class="num">PV</th><th class="num">UV</th></tr>
       ${s.pages.map((p,i)=>`<tr><td class="mono">${i+1}</td>
         <td style="color:var(--ink)">${esc(p.title)}</td>
+        <td class="mono" style="font-size:10px">${esc(p.issue||'—')}</td>
         <td class="num">${p.pv}</td><td class="num">${p.uv}</td></tr>`).join('')}
-    </table></div>`:'<p class="sec__note" style="margin-top:14px">还没有文章页数据。</p>'}</section>
+    </table></div>`:'<p class="sec__note" style="margin-top:14px">近 7 日还没有真人读文章页。</p>'}</section>
 
     ${secHead(5,'AUDIENCE','栏目、来路与地域 · 近 7 日')}
     <div class="duo" style="margin-top:14px">

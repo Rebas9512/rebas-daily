@@ -146,59 +146,123 @@ def _section(path: str) -> str:
     return seg
 
 
+_TOPIC_PATH_RE = re.compile(r"^/topic-(\d{4}-\d{2}-\d{2})-([a-z]+)-(.+)$")
+
+
+def _topic_meta(conn: sqlite3.Connection, path: str) -> dict:
+    """/topic-{期次}-{板块}-{事件线} → 期次与库里的标题（信标标题字段 11-29 前全为空）。"""
+    m = _TOPIC_PATH_RE.match(path)
+    if not m:
+        return {}
+    d, board, key = m.groups()
+    r = conn.execute("SELECT title, decision FROM topics WHERE issue_date=? AND board=?"
+                     " AND thread_key=?", (d, board, key)).fetchone()
+    return {"issue": d, "board": board,
+            **({"db_title": r["title"], "decision": r["decision"]} if r else {})}
+
+
 def summary(conn: sqlite3.Connection, tz_name: str, days: int = 30) -> dict:
-    """监控页一次性取数：日趋势（真实 vs zone）、今日牌面、时段/板块/文章/来路/国家。"""
+    """监控页一次性取数（2026-11-29 改：全部按"真人"口径，疑似爬虫单列，见 db.suspected_bot_keys）：
+    日趋势（真人 UV/PV + 单人最大页数；对照层=CF 总量与疑似爬虫）、今日牌面、今日/昨日按小时、
+    时段/栏目/来路/国家、近 7 日文章热度（带期次）、当期文章热度。"""
+    from collections import Counter
+
+    from rebas import db
+
     days = max(7, min(days, 90))
     local_today = datetime.now(timezone.utc).astimezone(ZoneInfo(tz_name)).date()
+    today_s = local_today.isoformat()
+    yday_s = (local_today - timedelta(days=1)).isoformat()
     d0 = (local_today - timedelta(days=days - 1)).isoformat()
+    d7 = (local_today - timedelta(days=6)).isoformat()
 
-    real = {r["date"]: dict(r) for r in conn.execute(
-        "SELECT date, count(DISTINCT visitor) uv, count(*) pv FROM page_views"
-        " WHERE date >= ? GROUP BY date", (d0,))}
-    # 保留窗外的日子（days=90 且已 rollup 时）从永久聚合补
-    for r in conn.execute(
-            "SELECT date, uv, pv FROM traffic_daily WHERE date >= ?", (d0,)):
-        real.setdefault(r["date"], dict(r))
+    rows = conn.execute(
+        "SELECT date, hour, visitor, path, title, referrer, country, device FROM page_views"
+        " WHERE date >= ?", (d0,)).fetchall()
+    by_date: dict[str, list] = {}
+    for r in rows:
+        by_date.setdefault(r["date"], []).append(r)
+    stats = {d: db.human_day_stats(rs) for d, rs in by_date.items()}
+    bots = db.suspected_bot_keys(rows)
+    human = [r for r in rows if (r["date"], r["visitor"]) not in bots]
+    # 保留窗外的日子（days=90 且已 rollup 时）从永久聚合补；旧聚合没有真人拆分就按原值
+    for r in conn.execute("SELECT date, uv, pv, detail FROM traffic_daily WHERE date >= ?", (d0,)):
+        if r["date"] in stats:
+            continue
+        h = (json.loads(r["detail"] or "{}") or {}).get("human") or {}
+        stats[r["date"]] = {"uv": h.get("uv", r["uv"]), "pv": h.get("pv", r["pv"]),
+                            "max_pages": h.get("max_pages"), "bot_uv": h.get("bot_uv"),
+                            "one_page": h.get("one_page")}
     zone = {r["date"]: dict(r) for r in conn.execute(
         "SELECT date, requests, uniques FROM traffic_zone_daily WHERE date >= ?", (d0,))}
     daily = []
     for i in range(days):
         d = (local_today - timedelta(days=days - 1 - i)).isoformat()
-        z = zone.get(d, {})
-        daily.append({"date": d, "uv": real.get(d, {}).get("uv", 0),
-                      "pv": real.get(d, {}).get("pv", 0),
+        st, z = stats.get(d, {}), zone.get(d, {})
+        daily.append({"date": d, "uv": st.get("uv", 0), "pv": st.get("pv", 0),
+                      "max_pages": st.get("max_pages"), "bot_uv": st.get("bot_uv"),
                       "zone_uv": z.get("uniques"), "zone_req": z.get("requests")})
 
-    today = daily[-1] if daily else {"uv": 0, "pv": 0}
-    week_uv = conn.execute(
-        "SELECT count(DISTINCT date || visitor) FROM page_views WHERE date >= ?",
-        ((local_today - timedelta(days=6)).isoformat(),)).fetchone()[0]
+    tst = stats.get(today_s, {})
+    t_uv, t_pv = tst.get("uv", 0), tst.get("pv", 0)
+    week_uv = len({(r["date"], r["visitor"]) for r in human if r["date"] >= d7})
 
-    d7 = (local_today - timedelta(days=6)).isoformat()
     hours = [0] * 24
-    for r in conn.execute(
-            "SELECT hour, count(*) n FROM page_views WHERE date >= ? GROUP BY hour", (d7,)):
-        hours[r["hour"]] = r["n"]
+    hours_today, hours_yday = [0] * 24, [0] * 24
+    for r in human:
+        if r["date"] >= d7:
+            hours[r["hour"]] += 1
+        if r["date"] == today_s:
+            hours_today[r["hour"]] += 1
+        elif r["date"] == yday_s:
+            hours_yday[r["hour"]] += 1
 
+    h7 = [r for r in human if r["date"] >= d7]
     sections: dict[str, int] = {}
-    for r in conn.execute(
-            "SELECT path, count(*) n FROM page_views WHERE date >= ? GROUP BY path", (d7,)):
-        s = _section(r["path"])
-        sections[s] = sections.get(s, 0) + r["n"]
+    for r in h7:
+        sec = _section(r["path"])
+        sections[sec] = sections.get(sec, 0) + 1
+    referrers = [{"referrer": k, "n": n} for k, n in
+                 Counter(r["referrer"] for r in h7 if r["referrer"]).most_common(10)]
+    countries = [{"country": k, "n": n} for k, n in Counter(
+        c for c, _ in {(r["country"], r["visitor"]) for r in h7 if r["country"]}).most_common(10)]
+    devices = dict(Counter(d for d, _ in {(r["device"], r["visitor"]) for r in h7}))
 
-    pages = [dict(r) for r in conn.execute(
-        "SELECT coalesce(title, path) title, count(*) pv, count(DISTINCT visitor) uv"
-        " FROM page_views WHERE date >= ? AND path LIKE '/topic-%'"
-        " GROUP BY coalesce(title, path) ORDER BY pv DESC LIMIT 10", (d7,))]
-    referrers = [dict(r) for r in conn.execute(
-        "SELECT referrer, count(*) n FROM page_views WHERE date >= ?"
-        " AND referrer IS NOT NULL GROUP BY referrer ORDER BY n DESC LIMIT 10", (d7,))]
-    countries = [dict(r) for r in conn.execute(
-        "SELECT country, count(DISTINCT visitor) n FROM page_views WHERE date >= ?"
-        " AND country IS NOT NULL GROUP BY country ORDER BY n DESC LIMIT 10", (d7,))]
-    devices = {r["device"]: r["n"] for r in conn.execute(
-        "SELECT device, count(DISTINCT visitor) n FROM page_views WHERE date >= ?"
-        " GROUP BY device", (d7,))}
+    # 近 7 日文章热度（真人）：按路径聚合，期次与标题从 topics 取
+    pv7 = Counter(r["path"] for r in h7 if r["path"].startswith("/topic-"))
+    uv7: dict[str, set] = {}
+    for r in h7:
+        if r["path"].startswith("/topic-"):
+            uv7.setdefault(r["path"], set()).add((r["date"], r["visitor"]))
+    beacon_titles = {r["path"]: r["title"] for r in h7 if r["title"]}
+    pages = []
+    for path, pv in pv7.most_common(10):
+        meta = _topic_meta(conn, path)
+        pages.append({"title": meta.get("db_title") or beacon_titles.get(path) or path,
+                      "issue": meta.get("issue"), "pv": pv, "uv": len(uv7[path])})
+
+    # 当期文章热度：站上最新一期（发布闸门同口径：issue_date ≤ 今天）每篇的真人浏览
+    cur = conn.execute("SELECT issue_date FROM issues WHERE status IN ('written','rendered')"
+                       " AND issue_date <= ? ORDER BY issue_date DESC LIMIT 1",
+                       (today_s,)).fetchone()
+    current = None
+    if cur:
+        ci = cur["issue_date"]
+        cpv: Counter = Counter()
+        cuv: dict[str, set] = {}
+        for r in human:
+            if r["path"].startswith(f"/topic-{ci}-"):
+                cpv[r["path"]] += 1
+                cuv.setdefault(r["path"], set()).add((r["date"], r["visitor"]))
+        arts = []
+        for t in conn.execute("SELECT board, thread_key, title, decision FROM topics"
+                              " WHERE issue_date=?", (ci,)):
+            path = f"/topic-{ci}-{t['board']}-{t['thread_key']}"
+            arts.append({"title": t["title"], "board": t["board"], "decision": t["decision"],
+                         "pv": cpv.get(path, 0), "uv": len(cuv.get(path, ()))})
+        arts.sort(key=lambda a: (-a["pv"], a["decision"] != "feature"))
+        current = {"issue": ci, "articles": arts[:15], "total": len(arts),
+                   "read": sum(1 for a in arts if a["pv"])}
 
     # 真实占比用昨日（zone 拉取是 T+1，今日 zone 行还没有）
     yd = daily[-2] if len(daily) >= 2 else {}
@@ -206,11 +270,15 @@ def summary(conn: sqlite3.Connection, tz_name: str, days: int = 30) -> dict:
              if yd.get("zone_uv") and yd.get("uv") is not None else None)
 
     return {"days": days, "daily": daily,
-            "today": {"uv": today["uv"], "pv": today["pv"], "week_uv": week_uv,
-                      "ppv": round(today["pv"] / today["uv"], 1) if today["uv"] else 0},
+            "today": {"uv": t_uv, "pv": t_pv, "week_uv": week_uv,
+                      "ppv": round(t_pv / t_uv, 1) if t_uv else 0,
+                      "max_pages": tst.get("max_pages", 0),
+                      "one_page_share": round(tst["one_page"] / t_uv * 100) if t_uv else None,
+                      "bot_uv": tst.get("bot_uv", 0)},
             "yesterday": {"uv": yd.get("uv", 0), "zone_uv": yd.get("zone_uv"),
                           "real_ratio": ratio},
-            "hours": hours, "sections": sections, "pages": pages,
+            "hours": hours, "hours_today": hours_today, "hours_yesterday": hours_yday,
+            "sections": sections, "pages": pages, "current": current,
             "referrers": referrers, "countries": countries, "devices": devices,
             "has_zone": bool(zone)}
 
