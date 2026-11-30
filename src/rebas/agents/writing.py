@@ -426,7 +426,8 @@ def writer_kind(conf, topic_row, prep: dict, total: int) -> str:
 
 def build_writer_prompt(conf, conn, kind: str, topic_row, rows, fulltext, prep: dict,
                         board_name: str, issue_date: str, img_block: str, total: int) -> tuple[str, str]:
-    """返回（提示词, 角色）。叙事与经典用强档（writer_story），其余用写作档（writer）。"""
+    """返回（提示词, 角色）。角色→模型见 config.toml [llm.roles]：叙事与经典 writer_story、
+    解释型 writer、速览与快讯 writer_brief（量最大，用省额度档）。"""
     t = topic_row
     common = dict(board_name=board_name, topic_title=t["title"],
                   reason=t["reason"] or "（主编未附理由）", images_block=img_block)
@@ -435,10 +436,10 @@ def build_writer_prompt(conf, conn, kind: str, topic_row, rows, fulltext, prep: 
         mats = materials_block(rows, per_item_limit=4000, fulltext=fulltext)
         bg = background_block(t["background"])
         if kind == "flash":
-            return render_prompt("writer_flash", background_block=bg, materials_block=mats, **common), "writer"
+            return render_prompt("writer_flash", background_block=bg, materials_block=mats, **common), "writer_brief"
         tl, mx = (250, 300) if total < 3000 else (300, 350)
         return render_prompt("writer_brief", target_length=tl, max_length=mx, background_block=bg,
-                             materials_block=mats, **common), "writer"
+                             materials_block=mats, **common), "writer_brief"
     think = prep.get("think")
     think_block = fmt_think({k: v for k, v in think.items() if k != "error"}) if think else "（无）"
     mats = materials_block(rows, per_item_limit=6000, fulltext=fulltext)
@@ -473,7 +474,7 @@ def audit(backend, topic_row, rows, fulltext, prep: dict, body: str) -> dict:
 def dehedge(backend, body: str) -> dict:
     flagged = defense_flagged(body)
     return complete_json(backend, render_prompt(
-        "dehedge", flagged="\n".join(f"- {x}" for x in flagged), body_md=body), role="writer")
+        "dehedge", flagged="\n".join(f"- {x}" for x in flagged), body_md=body), role="dehedge")
 
 
 def postprocess(backend, kind: str, topic_row, rows, fulltext, prep: dict, body: str,

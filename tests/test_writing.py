@@ -99,6 +99,7 @@ def test_stage_writer_headline_narrative_flow(tmp_path):
     roles = [r for r, _ in be.calls]
     assert roles.count("story_researcher") == 1 and roles.count("thinker") == 1   # 速览不背调不思考
     assert "writer_story" in roles and "auditor" in roles                         # 叙事走强档+核稿
+    assert roles.count("writer_brief") == 1 and "writer" not in roles            # 速览走省额度档
     narrative_prompt = next(p for r, p in be.calls if r == "writer_story")
     assert "[M1]" in narrative_prompt and "约 1500 字" in narrative_prompt         # 主料进稿；篇幅兜底
     t = conn.execute("SELECT title, prep FROM topics WHERE id=?", (head_id,)).fetchone()

@@ -27,15 +27,18 @@ editor = "gpt-5.6-sol"
 checker = "gpt-5.6-sol"
 researcher = "gpt-5.6-sol"   # 背景调查：教科书级概念解释，讲错比不讲更糟 → 主力档
 classic = "gpt-5.6-sol"      # 经典栏目策展（鉴赏/重读）：从自身知识提名+联网核实
-# 2026-11-29 叙事化改版撰写阶段（试写 r1–r12 定档，见 vault 10 试写报告第六节；VPS codex 升到 0.172.0）：
-# 强档 gpt-6.2-astra 给"想和讲故事"——主料背调、主笔思考、版面编辑、叙事/经典撰写、核稿；
-# 写作档 gpt-6.2-sol 给"讲清楚"——解释型、速览、快讯、去防御（质量接近 astra、更快）
-writer = "gpt-6.2-sol"
-writer_story = "gpt-6.2-astra"
-story_researcher = "gpt-6.2-astra"
-thinker = "gpt-6.2-astra"
-layout = "gpt-6.2-astra"
-auditor = "gpt-6.2-astra"
+# 2026-11-29 叙事化改版撰写阶段（试写 r1–r12 定档，见 vault 10 试写报告第六节；VPS codex 升到 0.172.0）。
+# 同日晚降档（用户定：最强档只给价值判断，执行层用性价比档）。依据是 VPS .codex/sessions 实测，
+# 每次调用约占 5h 窗口：5.6-luna 0.10% / 5.6-sol 0.33% / 6.2-sol 0.85% / 6.2-astra 1.8%，联网背调 5.6-sol 1.1%、astra 4%。
+# 原分档（astra 管背调主料/思考/版面/叙事经典/核稿，6.2-sol 管其余）撰写阶段一期约 1.8 窗口、整期约 2.5 窗口（11-30 重备两次撞额度）；降档后估约 1.1 / 1.8（5.6-sol 写的速览约三成会触发去防御，已计入）。
+thinker = "gpt-6.2-astra"        # 主笔思考：13 条价值锚点、主张。全刊唯一留强档的一步
+writer_story = "gpt-6.2-sol"     # 叙事头条 / 经典导览（试写：质量接近 astra、写叙事偏短，代码兜底叙事头条 ≥1500 字）
+layout = "gpt-6.2-sol"           # 版面编辑
+auditor = "gpt-6.2-sol"          # 叙事与经典核稿（只删不软）
+writer = "gpt-6.2-sol"           # 解释型专题
+dehedge = "gpt-6.2-sol"          # 去防御（超线才跑，给 5.6 写的速览兜底）
+story_researcher = "gpt-5.6-sol" # 故事主料背调（联网，和上游 researcher 同档）
+writer_brief = "gpt-5.6-sol"     # 速览 / 快讯：一期约 60 篇，量最大
 
 [publish]
 # 2026-07-04 板块拆分：学术只做论文（沉淀 48h 等 OpenAlex），其余板块做最新消息
