@@ -234,6 +234,38 @@ def test_codex_backend_prompt_via_stdin(tmp_path, monkeypatch):
     assert sum(len(a.encode()) for a in cmd) < 4096
 
 
+def test_codex_backend_search_flags(tmp_path, monkeypatch):
+    """联网开关（2026-12-01）：search 角色带 tools.web_search=true；nosearch 角色同时关
+    web_search 与 apps（只关搜索会借 apps 的 search_service 绕过）；其余角色不带任何开关
+    ——改工具清单会让 codex 公共前缀的跨会话缓存断掉，不搜的角色保持默认最省。
+    同一角色两边都列时 search 优先。"""
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from rebas.llm import codex_cli
+
+    monkeypatch.setattr(codex_cli, "find_codex_bin", lambda: "/bin/codex-fake")
+    cmds = []
+
+    def fake_run(cmd, **kw):
+        cmds.append(cmd)
+        Path(cmd[cmd.index("--output-last-message") + 1]).write_text("ok")
+        return SimpleNamespace(returncode=0, stderr="", stdout="")
+
+    monkeypatch.setattr(codex_cli.subprocess, "run", fake_run)
+    backend = codex_cli.CodexBackend(
+        SimpleNamespace(codex_home=tmp_path), {"default": "m"}, call_gap=0,
+        search_roles=("researcher", "both"), nosearch_roles=("checker_bg", "both"))
+    for role in ("researcher", "checker_bg", "writer", "both"):
+        backend.complete("hi", role=role)
+    research, audit, plain, both = (" ".join(c) for c in cmds)
+    assert "tools.web_search=true" in research and "disabled" not in research
+    assert 'web_search="disabled"' in audit and "features.apps=false" in audit
+    assert "web_search" not in plain and "features." not in plain
+    assert "tools.web_search=true" in both and "disabled" not in both
+    assert all(c[-1] == "-" for c in cmds)
+
+
 # ---------------------------------------------------------------------------
 # 定点修补二轮：漏写反斜杠（2026-09-05 quant 写作 LaTeX 转义忽双忽单事故）
 # ---------------------------------------------------------------------------

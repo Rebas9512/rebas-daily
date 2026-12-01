@@ -32,5 +32,7 @@ ${excerpt}
 3. **宁缺毋滥。** 和选题只是弱相关的不要；找不到的，写进 gaps。
 4. 每题最多 ${stories_max} 条。中文为主，专名保留原文。
 
+${search_rules}
+
 ## 只输出 JSON：
 {"items": [{"element": "人物|过程|落差|一手声音|细节|后来|先例", "content": "三五句讲清楚", "excerpt": "原文摘录", "source": "媒体或机构, 日期", "reliability": "一手|可靠二手|据传"}], "gaps": ["没找到的东西"], "assessment": "一句话：这些主料够不够撑起一个真实的故事"}

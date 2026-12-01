@@ -33,6 +33,8 @@ ${reader_block}
 ## 选题清单（[T<id>] 【类型】标题 | 入选理由 | 材料节选）
 ${topics_block}
 
+${search_rules}
+
 ## 输出协议（只输出 JSON）
 覆盖清单里全部选题，按 id 对应；实在没有可讲的题给空列表：
 {"topics": [{"id": 数字, "stories": [{"story": "三五句讲完整的一桩故事线索", "source": "媒体/机构/博物馆名"}]}]}

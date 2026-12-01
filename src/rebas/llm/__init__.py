@@ -9,7 +9,8 @@ def get_backend(conf: AppConfig) -> LLMBackend:
         from rebas.llm.codex_cli import CodexBackend
         return CodexBackend(conf, conf.llm_roles,
                             call_gap=conf.llm_call_gap, timeout=conf.llm_timeout,
-                            search_roles=conf.llm_search_roles)
+                            search_roles=conf.llm_search_roles,
+                            nosearch_roles=conf.llm_nosearch_roles)
     if conf.llm_backend == "openai_api":
         raise NotImplementedError("openai_api 后端待接线（切换预留位）")
     raise ValueError(f"未知 llm backend: {conf.llm_backend}")

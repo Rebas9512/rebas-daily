@@ -45,13 +45,18 @@ def find_codex_bin() -> str:
 class CodexBackend:
     def __init__(self, conf: AppConfig, roles: dict[str, str], *,
                  call_gap: float = 2.0, timeout: int = 300,
-                 search_roles: tuple[str, ...] = ()):
+                 search_roles: tuple[str, ...] = (), nosearch_roles: tuple[str, ...] = ()):
         self.codex_home = conf.codex_home
         self.roles = roles
         self.call_gap = call_gap
         self.timeout = timeout
         # 联网搜索角色（背调查新闻用）：-c tools.web_search=true，多轮检索耗时 → 超时放宽 2 倍
         self.search_roles = frozenset(search_roles)
+        # 禁搜角色（2026-12-01）：codex 默认对所有角色都开着网页搜索，模型会自发去搜；
+        # 只关 web_search 还会借 apps 连接器的 search_service 绕过（实测），两个一起关。
+        # 只给真会乱搜的角色用：改了工具清单，codex 公共前缀的跨会话缓存会断，
+        # 单轮调用每次反而多 ~3k 未缓存输入
+        self.nosearch_roles = frozenset(nosearch_roles) - self.search_roles
         self.bin = find_codex_bin()
         self._last_call = 0.0
 
@@ -67,6 +72,7 @@ class CodexBackend:
     def complete(self, prompt: str, *, role: str = "default", images=()) -> str:
         model = self.roles.get(role) or self.roles.get("default")
         search = role in self.search_roles
+        nosearch = role in self.nosearch_roles
         timeout = self.timeout * 2 if search else self.timeout
         # 限速与超时各有一次重试额度（互不占用）
         rate_limited = timed_out = False
@@ -80,6 +86,8 @@ class CodexBackend:
                 proc = subprocess.run(
                     [self.bin, "exec", "--skip-git-repo-check", "-s", "read-only",
                      *(["-c", "tools.web_search=true"] if search else []),
+                     *(["-c", 'web_search="disabled"', "-c", "features.apps=false"]
+                       if nosearch else []),
                      # 图片附件（撰写期图片审选）：-i 按顺序附图，与提示词编号对应
                      *(x for p in images for x in ("-i", str(p))),
                      "--output-last-message", str(out_path),

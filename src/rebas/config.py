@@ -86,6 +86,7 @@ class AppConfig:
     llm_call_gap: float
     llm_timeout: int
     llm_search_roles: tuple[str, ...]
+    llm_nosearch_roles: tuple[str, ...]
     publish_boards: tuple[str, ...]
     window_hours: int
     paper_settle_hours: int
@@ -140,6 +141,7 @@ def load_config() -> AppConfig:
         llm_call_gap=float(llm.get("call_gap_seconds", 2.0)),
         llm_timeout=int(llm.get("timeout_seconds", 300)),
         llm_search_roles=tuple(llm.get("search_roles", [])),
+        llm_nosearch_roles=tuple(llm.get("nosearch_roles", [])),
         publish_boards=tuple(publish["boards"]),
         window_hours=int(publish.get("window_hours", 48)),
         paper_settle_hours=int(publish.get("paper_settle_hours", 0)),

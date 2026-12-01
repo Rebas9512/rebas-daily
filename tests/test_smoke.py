@@ -14,6 +14,11 @@ def test_load_config():
     # 解析成 llm.roles.search_roles 而静默失效（背调调查新闻就退化成凭记忆编）
     assert conf.llm_search_roles == ("researcher", "classic", "story_researcher")
     assert "search_roles" not in conf.llm_roles
+    # nosearch_roles 同理（2026-12-01）；且不能与 search_roles 交叉
+    assert set(conf.llm_nosearch_roles) == {"checker_bg", "writer_story"}
+    assert "nosearch_roles" not in conf.llm_roles
+    assert not set(conf.llm_nosearch_roles) & set(conf.llm_search_roles)
+    assert "checker_bg" in conf.llm_roles          # 拆出的背景审核角色有显式档位
 
 
 def test_load_sources():

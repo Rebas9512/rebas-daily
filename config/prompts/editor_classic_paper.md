@@ -15,5 +15,7 @@ ${retry_block}
 ## 已精读清单（勿重复）
 ${done_block}
 
+${search_rules}
+
 ## 只输出 JSON
 {"paper": "论文英文原题", "authors": "第一作者 et al.", "year": "发表年份", "arxiv_id": "1706.03762", "title": "刊物标题 ≤22 字", "reason": "一句话：为什么现在值得重读"}

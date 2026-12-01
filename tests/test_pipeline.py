@@ -599,9 +599,32 @@ def test_stage_research_facts(tmp_path):
                    if ln.startswith("[T"))    # 关闭后无题被标注
 
 
+def test_search_templates_carry_search_budget():
+    """检索预算（2026-12-01）：所有联网角色的模板都注入 search_rules.md，
+    渲染后无残留占位符；不联网的模板不带（白占提示词）。"""
+    import re
+
+    from rebas.agents.prompts import CONFIG_DIR, render_prompt
+
+    search_tpls = ("researcher", "researcher_articles", "researcher_story",
+                   "research_story_main", "research_story_classic",
+                   "editor_classic", "editor_classic_design", "editor_classic_paper")
+    for name in search_tpls:
+        text = (CONFIG_DIR / "prompts" / f"{name}.md").read_text(encoding="utf-8")
+        assert "${search_rules}" in text, name
+        names = set(re.findall(r"\$\{(\w+)\}", text)) - {"search_rules", "style_block"}
+        out = render_prompt(name, **{k: "X" for k in names})
+        assert "检索预算" in out and 'response_length: "short"' in out, name
+        assert "${" not in out, name
+    for name in ("checker_background", "writer_brief", "think", "layout"):
+        text = (CONFIG_DIR / "prompts" / f"{name}.md").read_text(encoding="utf-8")
+        assert "${search_rules}" not in text, name
+
+
 def test_stage_research_story_lane(tmp_path):
     """故事素材双 lane（2026-08-30）：facts lane 之后另起一次 story lane 调用——
-    经典鉴赏题恒查、新闻专题也查，速览与论文题不进清单；stories 落库并按上限截断。"""
+    非头条的新闻专题查，速览与论文题不进清单；stories 落库并按上限截断。
+    2026-12-01 去重：头条与经典鉴赏交给撰写阶段的故事主料背调，不进本 lane。"""
     import dataclasses
     import json
 
@@ -616,7 +639,7 @@ def test_stage_research_story_lane(tmp_path):
         "INSERT INTO raw_items (source_id, board, url, url_canonical, title,"
         " extracted_text, fetched_at) VALUES"
         " ('classic-art','art','w1','w1','宫娥（百科正文）',?,'x')", ("厚" * 800,))
-    for key, url in (("普通厚新闻", "w2"), ("速览新闻", "w3")):
+    for key, url in (("普通厚新闻", "w2"), ("速览新闻", "w3"), ("头条新闻", "w5")):
         conn.execute(
             "INSERT INTO raw_items (source_id, board, url, url_canonical, title,"
             " extracted_text, fetched_at) VALUES ('s','art',?,?,?,?,'x')",
@@ -625,21 +648,22 @@ def test_stage_research_story_lane(tmp_path):
         "INSERT INTO raw_items (source_id, board, kind, url, url_canonical, title,"
         " extracted_text, fetched_at) VALUES"
         " ('arxiv','art','paper','w4','w4','一篇论文',?,'x')", ("厚" * 800,))
-    classic_iid, plain_iid, brief_iid, paper_iid = [
+    classic_iid, plain_iid, brief_iid, headline_iid, paper_iid = [
         r["id"] for r in conn.execute("SELECT id FROM raw_items ORDER BY id")]
 
-    def add_topic(key, iid, decision="feature"):
+    def add_topic(key, iid, decision="feature", slot=None):
         conn.execute(
             "INSERT INTO topics (issue_date, board, title, thread_key, item_ids,"
-            " decision, created_at, reason) VALUES"
-            " ('2026-08-30','art',?,?,?,?,'x','r')",
-            (key, key, json.dumps([iid]), decision))
+            " decision, slot, created_at, reason) VALUES"
+            " ('2026-08-30','art',?,?,?,?,?,'x','r')",
+            (key, key, json.dumps([iid]), decision, slot))
         return conn.execute("SELECT id FROM topics WHERE thread_key=?",
                             (key,)).fetchone()["id"]
 
     t_classic = add_topic("classic-las-meninas", classic_iid)
     t_plain = add_topic("plain-news", plain_iid)
     t_brief = add_topic("brief-news", brief_iid, "brief")
+    t_headline = add_topic("headline-news", headline_iid, slot="headline")
     t_paper = add_topic("paper-topic", paper_iid)
     conn.commit()
 
@@ -651,7 +675,7 @@ def test_stage_research_story_lane(tmp_path):
              "facts": [{"fact": "越权补充（未标注题不许有）", "source": "X"}]},
         ]}, ensure_ascii=False),
         json.dumps({"topics": [                      # story lane
-            {"id": t_classic, "stories": [
+            {"id": t_plain, "stories": [
                 {"story": "传说画中公主的裙摆改过三次……", "source": "普拉多官网"},
                 {"story": "画作 1734 年宫廷大火中被抢出……", "source": "艺术史媒体"},
                 {"story": "超上限该截掉的第三条", "source": "X"},
@@ -670,24 +694,26 @@ def test_stage_research_story_lane(tmp_path):
                           if ln.startswith(f"[T{t_classic}]"))
     assert FACTS_MARK not in classic_header and "故事" not in classic_header
 
-    # story 清单：经典题 + 新闻专题进，速览与论文题不进
-    assert f"[T{t_classic}] {STORY_CLASSIC_MARK}" in story_prompt
+    # story 清单：非头条新闻专题进；经典题与头条（撰写阶段有主料背调）、速览、论文题不进
     assert f"[T{t_plain}] {STORY_NEWS_MARK}" in story_prompt
-    assert f"[T{t_brief}]" not in story_prompt and f"[T{t_paper}]" not in story_prompt
-    assert stats["story_topics"] == 2 and stats["with_stories"] == 1
+    assert STORY_CLASSIC_MARK not in story_prompt.split("## 选题清单")[-1]
+    for tid in (t_classic, t_headline, t_brief, t_paper):
+        assert f"[T{tid}]" not in story_prompt
+    assert "检索预算" in story_prompt and "检索预算" in facts_prompt   # 联网角色带检索预算
+    assert stats["story_topics"] == 1 and stats["with_stories"] == 1
 
-    bg = json.loads(conn.execute("SELECT background FROM topics WHERE id=?",
-                                 (t_classic,)).fetchone()[0])
-    assert bg["stories"] == [
-        {"story": "传说画中公主的裙摆改过三次……", "source": "普拉多官网"},
-        {"story": "画作 1734 年宫廷大火中被抢出……", "source": "艺术史媒体"}]  # 截到上限
-    assert bg["facts"] == []      # 经典题不再是调查补充题 → facts 代码层剥掉
     bg_plain = json.loads(conn.execute("SELECT background FROM topics WHERE id=?",
                                        (t_plain,)).fetchone()[0])
-    assert bg_plain["stories"] == []   # 有资格但 agent 没覆盖 → 空列表
-    bg_brief = json.loads(conn.execute("SELECT background FROM topics WHERE id=?",
-                                       (t_brief,)).fetchone()[0])
-    assert "stories" not in bg_brief   # 无资格的题不落该键
+    assert bg_plain["stories"] == [
+        {"story": "传说画中公主的裙摆改过三次……", "source": "普拉多官网"},
+        {"story": "画作 1734 年宫廷大火中被抢出……", "source": "艺术史媒体"}]  # 截到上限
+    bg = json.loads(conn.execute("SELECT background FROM topics WHERE id=?",
+                                 (t_classic,)).fetchone()[0])
+    assert bg["facts"] == []      # 经典题不再是调查补充题 → facts 代码层剥掉
+    for tid in (t_classic, t_headline, t_brief):   # 无资格的题不落该键
+        bg_x = json.loads(conn.execute("SELECT background FROM topics WHERE id=?",
+                                       (tid,)).fetchone()[0])
+        assert "stories" not in bg_x
 
     # research_stories_max=0 → 整条 lane 不跑（只有一次调用；否则 FakeBackend 会炸）
     conn.execute("UPDATE topics SET background=NULL")

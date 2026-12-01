@@ -1283,9 +1283,11 @@ def _review_backgrounds(conn, backend: LLMBackend, board: str, issue_date: str) 
 
     items_block = "\n\n".join(
         f"[T{tid}] {title}\n{_entry_lines(bg)}" for tid, title, bg in pending)
+    # 单独角色：背景审核实测每次自发联网 2~3 轮（codex 默认对所有角色开搜索），
+    # 而它的口径是凭知识裁决——config 的 nosearch_roles 给它关掉搜索
     review = complete_json(
         backend, render_prompt("checker_background", items_block=items_block),
-        role="checker")
+        role="checker_bg")
     verdicts = {}
     fact_verdicts = {}
     story_verdicts = {}
@@ -1392,12 +1394,14 @@ def _facts_eligible(conf: AppConfig, rows) -> bool:
 
 
 def _story_eligible(conf: AppConfig, topic_row, rows) -> bool:
-    """故事素材（story lane）的资格（2026-08-30）。
+    """故事素材（story lane）的资格（2026-08-30；2026-12-01 去重）。
 
-    - 经典鉴赏选题（STORY_SOURCE_IDS）恒查：材料是百科正文，厚而无故事，
-      栏目本身以叙事为主体，轶事就是主料；
-    - 常规新闻专题（decision=feature）也查：故事只当佐料，但一两条往事/先例
+    - 常规新闻专题（decision=feature、非头条）查：故事只当佐料，但一两条往事/先例
       够撑起开篇或收尾（提示词侧另有更收敛的口径）；
+    - 头条与经典鉴赏**不查**（2026-12-01）：撰写阶段另有"故事主料背调"
+      （writing.research_main，联网、附原文摘录与可靠性）专搜这两类，搜的是同一桩
+      故事，本 lane 再搜一遍是重复花额度（实测两边各 3~5 轮检索、每轮 ~8k token）。
+      口径与 writing.prepare_board 一致：非论文头条、经典鉴赏都必有主料背调；
     - 速览不查（三百字篇幅无处安放）；论文选题整体不查（kind=paper，含
       classic-paper 精读线）——论文报道要的是方法与结果，不是轶事。
     """
@@ -1406,8 +1410,8 @@ def _story_eligible(conf: AppConfig, topic_row, rows) -> bool:
     if any(r["kind"] == "paper" for r in rows):
         return False
     if any(r["source_id"] in STORY_SOURCE_IDS for r in rows):
-        return True
-    return topic_row["decision"] == "feature"
+        return False
+    return topic_row["decision"] == "feature" and topic_row["slot"] != "headline"
 
 
 def _odds_eligible(topic_row, rows) -> bool:
@@ -1540,7 +1544,8 @@ def stage_research(conn, conf: AppConfig, backend: LLMBackend, board: str,
       【需调查补充】，agent 联网检索补充事实细节（facts，带来源），经背景审核后
       进撰写。新闻按事件口径；论文仅在原文精读实在拿不到时放行（见 _facts_eligible），
       检索期刊新闻稿/出版方页面/媒体报道；research_facts_max=0 整体关闭；
-    - 故事素材（2026-08-30）：经典鉴赏题恒查、新闻专题也查（见 _story_eligible），
+    - 故事素材（2026-08-30）：非头条的新闻专题查；头条与经典鉴赏交给撰写阶段的
+      主料背调（2026-12-01 去重，见 _story_eligible），
       research_stories_max=0 时整条 lane 不跑；
     - 相关盘口（2026-09-02，facts lane 内）：新闻/时效类选题（_odds_eligible）可从
       盘口快照池（_odds_pool，Polymarket/Kalshi 近 36h 条目）挑相关盘当辅助信源

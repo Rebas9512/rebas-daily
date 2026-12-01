@@ -16,6 +16,11 @@ timeout_seconds = 300
 # 注意：此键必须在 [llm.roles] 表头之前（TOML 表作用域）
 search_roles = ["researcher", "classic", "story_researcher"]   # classic = 经典栏目策展（经典鉴赏/经典重读：
                                            # 提名要联网核实作品与找图 / 核对论文与 arXiv ID）
+# 禁搜角色（2026-12-01）：codex 默认对**所有**角色开着网页搜索，背景审核（checker_bg）与经典导览撰稿
+# （writer_story）实测每次自发搜 2~3 轮，每轮回传 ~8k token 未缓存输入（审核一次 ~24k，占其开销八成）。
+# 列在这里的角色显式关网页搜索 + apps 连接器（只关搜索会借 apps 的 search_service 绕过，实测）。
+# 别扩到不搜的角色：改了工具清单，codex 公共前缀的跨会话缓存就断，单轮调用每次反而多 ~3k 未缓存输入（实测）。
+nosearch_roles = ["checker_bg", "writer_story"]
 
 [llm.roles]                  # 各 agent 角色 → 模型档位
 # 2026-07-09 切 GPT-5.6 家族（当日 GA；订阅通道 ID 带 sol/terra/luna 后缀，裸 gpt-5.6 不合法）。
@@ -25,6 +30,7 @@ default = "gpt-5.6-sol"
 screen = "gpt-5.6-luna"      # 大批量粗筛用最快档省额度（原 gpt-5.4-mini 的对位档）
 editor = "gpt-5.6-sol"
 checker = "gpt-5.6-sol"
+checker_bg = "gpt-5.6-sol"   # 背景审核（2026-12-01 从 checker 拆出：单独禁搜，见 nosearch_roles）
 researcher = "gpt-5.6-sol"   # 背景调查：教科书级概念解释，讲错比不讲更糟 → 主力档
 classic = "gpt-5.6-sol"      # 经典栏目策展（鉴赏/重读）：从自身知识提名+联网核实
 # 2026-11-29 叙事化改版撰写阶段（试写 r1–r12 定档，见 vault 10 试写报告第六节；VPS codex 升到 0.172.0）。

@@ -21,5 +21,7 @@ ${archive_articles_block}
 ## 选题清单（[T<id>] 标题 | 入选理由 | 材料节选）
 ${topics_block}
 
+${search_rules}
+
 ## 只输出 JSON（覆盖清单里全部选题，按 id 对应；facts 仅【需调查补充】选题给、odds 仅【可配盘口】选题给）：
 {"topics": [{"id": 数字, "context": "一句语境定位或空串", "concepts": [{"term": "条目名", "note": "一两句白话"}], "facts": [{"fact": "一两句事实", "source": "媒体或机构名"}], "odds": [{"p": 盘口池编号数字, "note": "与选题的关系一句"}], "follow_up": "往期衔接或空串"}]}

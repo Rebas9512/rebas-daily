@@ -21,5 +21,7 @@ ${retry_block}
 ## 已鉴赏清单（滑窗内·两栏目合并，勿重复）
 ${done_block}
 
+${search_rules}
+
 ## 只输出 JSON
 {"artwork": "作品原名（通行中文名或原文）", "artist": "设计者（人/事务所/公司）", "year": "设计或落成年代", "title": "刊物标题 ≤22 字", "wiki_title": "英文 Wikipedia 条目名", "image_url": "https://upload.wikimedia.org/... 或空串", "reason": "一句话", "thread_key": "classic-作品名英文-slug"}

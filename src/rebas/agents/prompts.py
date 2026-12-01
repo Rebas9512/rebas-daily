@@ -29,6 +29,10 @@ def render_prompt(name: str, **vars) -> str:
         vars.setdefault(
             "style_block",
             (CONFIG_DIR / "prompts" / "style.md").read_text(encoding="utf-8").strip())
+    if "${search_rules}" in text:  # 检索预算（2026-12-01）：联网角色共用一份，省额度
+        vars.setdefault(
+            "search_rules",
+            (CONFIG_DIR / "prompts" / "search_rules.md").read_text(encoding="utf-8").strip())
     return Template(text).substitute(**vars)
 
 
