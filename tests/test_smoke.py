@@ -19,6 +19,8 @@ def test_load_config():
     assert "nosearch_roles" not in conf.llm_roles
     assert not set(conf.llm_nosearch_roles) & set(conf.llm_search_roles)
     assert "checker_bg" in conf.llm_roles          # 拆出的背景审核角色有显式档位
+    # 2026-12-07 换代：5.6 家族 2026-12-23 退役（官方 Legacy），角色里不许再出现
+    assert not [m for m in conf.llm_roles.values() if m.startswith("gpt-5.6")]
 
 
 def test_load_sources():

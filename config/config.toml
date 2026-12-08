@@ -23,35 +23,30 @@ search_roles = ["researcher", "classic", "story_researcher"]   # classic = 经�
 nosearch_roles = ["checker_bg", "writer_story"]
 
 [llm.roles]                  # 各 agent 角色 → 模型档位
-# 2026-07-09 切 GPT-5.6 家族（当日 GA；订阅通道 ID 带 sol/terra/luna 后缀，裸 gpt-5.6 不合法）。
-# 双端实测可用：本机扩展 0.144.0-alpha / VPS npm 0.144.1（0.142.5 会被服务端 400 拒，已升级）。
-# 图片附件与 web_search 调用形态在 5.6+0.144.1 冒烟通过。回退：整段改回 gpt-5.5 / gpt-5.4-mini 即可
-default = "gpt-5.6-sol"
-screen = "gpt-5.6-luna"      # 大批量粗筛用最快档省额度（原 gpt-5.4-mini 的对位档）
-editor = "gpt-5.6-sol"
-checker = "gpt-5.6-sol"
-checker_bg = "gpt-5.6-sol"   # 背景审核（2026-12-01 从 checker 拆出：单独禁搜，见 nosearch_roles）
-researcher = "gpt-5.6-sol"   # 背景调查：教科书级概念解释，讲错比不讲更糟 → 主力档
-classic = "gpt-5.6-sol"      # 经典栏目策展（鉴赏/重读）：从自身知识提名+联网核实
-# 2026-11-29 叙事化改版撰写阶段（试写 r1–r12 定档，见 vault 10 试写报告第六节；VPS codex 升到 0.172.0）。
-# 同日晚降档（用户定：最强档只给价值判断，执行层用性价比档）。依据是 VPS .codex/sessions 实测，
-# 每次调用约占 5h 窗口：5.6-luna 0.10% / 5.6-sol 0.33% / 6.2-sol 0.85% / 6.2-astra 1.8%，联网背调 5.6-sol 1.1%、astra 4%。
-# 原分档（astra 管背调主料/思考/版面/叙事经典/核稿，6.2-sol 管其余）撰写阶段一期约 1.8 窗口、整期约 2.5 窗口（11-30 重备两次撞额度）；降档后估约 1.1 / 1.8（5.6-sol 写的速览约三成会触发去防御，已计入）。
-# 2026-12-01 再降档：撰写阶段全部回 5.6-sol（用户授权"不行就降级"）。11-29 降档后仍撞**周额度**（Plus 周窗
-# 10080 分钟，11-30 16:16 用满，12-02 05:03 才重置；11-30 批 4 起到 12-01 批 2 全挂，12-01 刊缺设计撰写）。
-# 周额度实测（.codex/sessions 的 rate_limits.secondary）：旧管线（全 5.6）每期约 11.5% 周额度（一周 ~80%）；
-# 11-29 分档的 12-01 刊约 25%/期（一周 ~180%）。1 个 5h 窗口 ≈ 14% 周额度。按 token 折算单价（未缓存输入+0.1×缓存+8×输出），
-# 6.2-sol ≈ 2.15×、astra ≈ 3.5× 5.6-sol。全回 5.6-sol 估约 17%/期（一周 ~118%，仍略超）：新增环节
-# （主料背调联网 / 主笔思考 / 版面 / 核稿 / 去防御）比旧管线多约 5% 周额度/期，最大头是主料背调。
-# 注意：gpt-5.6-sol / terra 2026-12-23 退役（models_cache.json 的 upgrade 字段，升级路径 6.2-sol）——上下游全部要在此前换档。
-thinker = "gpt-5.6-sol"          # 主笔思考（原 astra：单角色约占周额度 37%，留不起）
-writer_story = "gpt-5.6-sol"     # 叙事头条 / 经典导览（代码兜底叙事头条 ≥1500 字）
-layout = "gpt-5.6-sol"           # 版面编辑
-auditor = "gpt-5.6-sol"          # 叙事与经典核稿（只删不软）
-writer = "gpt-5.6-sol"           # 解释型专题
-dehedge = "gpt-5.6-sol"          # 去防御（超线才跑）
-story_researcher = "gpt-5.6-sol" # 故事主料背调（联网，和上游 researcher 同档）
-writer_brief = "gpt-5.6-sol"     # 速览 / 快讯：一期约 60 篇，量最大
+# 2026-12-07 换代（用户定：换成暂时不会退役的模型）。gpt-5.6-sol/terra 2026-12-23 退役，5.6 家族官方已标 Legacy；
+# 现役只用 6.x：6.2-sol（现役主力，11-29 试写定的撰写档）、6.1-terra（性价比档）、6-luna（粗筛）。
+# 依据：Codex 官方 token 计价（个人版 learn.chatgpt.com/docs/pricing 的 Token rates，credits/百万 token，入/缓存/出）：
+#   5.6-sol 125/12.5/750 · 6.2-sol 50/2.5/250 · 6.1-terra 25/1.25/125 · 6-luna 2.5/0.25/12.5 · 5.6-luna 5/0.5/30 · 6.2-astra 200/10/1000
+#   5.6-sol 的促销已结束（"ran at least through November 21, 2026"）——12 月起同样的管线每 credit 多吃约 40% 周额度。
+# 实测（VPS 12 天，按官方计价折算）：每天周额度与 credit 成正比，旧期 ~31%/千 credit、12 月 ~42%/千 credit，日间波动 ±1.5。
+# 但 11-26~11-30 混跑期 6.2 系每 credit 吃的 5h 额度约是 5.6-sol 的 2.8 倍（当时 5.6-sol 有促销），所以 6.2-sol 实际
+# 未必比现在的 5.6-sol 便宜（估 0~30%）；6.1-terra 在官方计价和官方 Plus 每 5h 消息估算里都是 6.2-sol 的一半。
+# 分档沿用 11-29 用户定的原则：价值判断与长文用强档，执行层用性价比档。
+default = "gpt-6.2-sol"
+screen = "gpt-6-luna"           # 粗筛：批量打分（原 5.6-luna，Legacy）
+editor = "gpt-6.2-sol"          # 主编选题：判断"值不值得报"，调用少
+checker = "gpt-6.1-terra"       # 核查（逐条对材料）
+checker_bg = "gpt-6.1-terra"    # 背景审核（禁搜，见 nosearch_roles）
+researcher = "gpt-6.1-terra"    # 背调 facts/story 两 lane（联网，检索回传量最大）
+classic = "gpt-6.2-sol"         # 经典栏目策展：提名靠品味，调用少
+thinker = "gpt-6.2-sol"         # 主笔思考（价值判断）。要回 astra：单价是 6.2-sol 的 4 倍，先看换代后实测余量
+writer_story = "gpt-6.2-sol"    # 叙事头条 / 经典导览
+layout = "gpt-6.2-sol"          # 版面编辑
+auditor = "gpt-6.2-sol"         # 叙事与经典核稿（只删不软）
+writer = "gpt-6.2-sol"          # 解释型专题
+dehedge = "gpt-6.1-terra"       # 去防御：只回 before/after，机械改写
+story_researcher = "gpt-6.1-terra"  # 故事主料背调（联网）
+writer_brief = "gpt-6.1-terra"  # 速览 / 快讯：篇数最多
 
 [publish]
 # 2026-07-04 板块拆分：学术只做论文（沉淀 48h 等 OpenAlex），其余板块做最新消息
