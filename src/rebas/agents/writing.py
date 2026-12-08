@@ -190,6 +190,22 @@ def _move_key(m) -> str:
     return re.sub(r"[（(].*", "", str(m or "")).strip()[:8]
 
 
+def capped_choices(used: list[dict]) -> tuple[list[str], list[str]]:
+    """本期已用满的锚点与想法（2026-12-07）：首次思考就写进提示词，而不是等超额后重想
+    ——原先约三成主笔思考调用是超额重想（每次 ~1.5k 输出 token）。"""
+    anchors: dict[str, int] = {}
+    moves: dict[str, int] = {}
+    for u in used:
+        a = str(u.get("anchor") or "无")
+        if a not in ("无", ""):
+            anchors[a] = anchors.get(a, 0) + 1
+        mk = _move_key(u.get("move"))
+        if mk:
+            moves[mk] = moves.get(mk, 0) + 1
+    return ([a for a, n in anchors.items() if n >= ANCHOR_MAX_PER_ISSUE],
+            [m for m, n in moves.items() if n >= MOVE_MAX_PER_ISSUE])
+
+
 def _used_text(used: list[dict]) -> str:
     if not used:
         return "（还没有，这是本期第一篇）"
@@ -214,10 +230,16 @@ def issue_used(conn, issue_date: str) -> list[dict]:
 def think_one(backend, topic_row, rows, fulltext, main, board_name: str, used: list[dict],
               forbid_anchor: str | None = None, forbid_move: str | None = None) -> dict:
     ub = _used_text(used)
-    if forbid_anchor:
-        ub += f"\n\n**锚点 {forbid_anchor} 本期已经用满两次，这篇不能再用。**"
-    if forbid_move:
-        ub += f"\n\n**想法\"{forbid_move}\" 本期已经用满三次，这篇换一种；换不出站得住的，claim 留空也可以。**"
+    full_a, full_m = capped_choices(used)
+    if forbid_anchor and forbid_anchor not in full_a:
+        full_a.append(forbid_anchor)
+    if forbid_move and _move_key(forbid_move) not in full_m:
+        full_m.append(str(forbid_move))
+    if full_a:
+        ub += f"\n\n**本期已用满两次的锚点：{'、'.join(full_a)}——这篇不能再用。**"
+    if full_m:
+        ub += (f"\n\n**本期已用满三次的想法：{'、'.join(f'“{m}”' for m in full_m)}——这篇换一种；"
+               f"换不出站得住的，claim 留空也可以。**")
     bg = bg_block(topic_row, main)
     mats = materials_block(rows, per_item_limit=6000, fulltext=fulltext)
     prompt = render_prompt(
@@ -471,6 +493,24 @@ def audit(backend, topic_row, rows, fulltext, prep: dict, body: str) -> dict:
                          role="auditor")
 
 
+def apply_changes(body: str, changes) -> tuple[str, int]:
+    """去防御的改动由代码套用（2026-12-07）：模型只回 before/after，不再整篇重抄——
+    原先每次 ~1k 输出 token，大半是照抄全文。before 须逐字出现在原文里，找不到的跳过。"""
+    applied = 0
+    for c in changes or []:
+        if not isinstance(c, dict):
+            continue
+        before = (c.get("before") or "").strip()
+        after = (c.get("after") or "").strip()
+        if not before or before == after or before not in body:
+            continue
+        body = body.replace(before, after, 1)
+        applied += 1
+    if applied:
+        body = re.sub(r"\n{3,}", "\n\n", body)       # 整句删掉后留下的空段
+    return body, applied
+
+
 def dehedge(backend, body: str) -> dict:
     flagged = defense_flagged(body)
     return complete_json(backend, render_prompt(
@@ -494,8 +534,11 @@ def postprocess(backend, kind: str, topic_row, rows, fulltext, prep: dict, body:
     if needs_dehedge(body):
         try:
             d = dehedge(backend, body)
-            body = accept_revision(body, d.get("revised_body_md"))
-            meta["dehedge"] = {"changes": len(d.get("changes") or []),
+            revised, applied = apply_changes(body, d.get("changes"))
+            if not applied and d.get("revised_body_md"):   # 模型仍按旧格式整篇回的，照旧接
+                revised = d["revised_body_md"]
+            body = accept_revision(body, revised)
+            meta["dehedge"] = {"changes": len(d.get("changes") or []), "applied": applied,
                                "score_after": defense_lint(body)[0]}
         except Exception as e:  # noqa: BLE001
             say(f"[writer] 去防御 {topic_row['id']} 失败（用原稿）：{e}")

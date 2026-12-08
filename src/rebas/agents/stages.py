@@ -526,14 +526,17 @@ def _stage_editor_regular(conn, conf: AppConfig, backend: LLMBackend, board: str
     prompt = render_prompt(
         "editor", board_name=board_name, issue_date=issue_date, count=len(lines),
         profile_block=profile_block(profile), feature_cap=conf.feature_cap,
-        existing_block=existing_block, sibling_block=sibling_block,
+        brief_cap=conf.brief_cap, existing_block=existing_block, sibling_block=sibling_block,
         recent_threads_block=recent_block, items_block="\n".join(lines))
     result = complete_json(backend, prompt, role="editor")
 
     now = utcnow_iso()
+    # 篇数上限（2026-12-07）：专题 feature_cap、速览 brief_cap，补充轮连同已有选题一起计数；
+    # 经典栏目不走这里、不占名额。超配额专题降速览，速览满额后按主编给的顺序截掉
     feat_total = sum(1 for r in existing if r["decision"] == "feature")
+    brief_total = sum(1 for r in existing if r["decision"] == "brief")
     has_headline = any(r["slot"] == "headline" for r in existing)
-    new_feat = new_brief = sib_dropped = 0
+    new_feat = new_brief = sib_dropped = capped = 0
     selected_ids: set[int] = set()
     for t in result.get("topics") or []:
         if not isinstance(t, dict):        # 字段级容错：单条非法跳过
@@ -555,6 +558,11 @@ def _stage_editor_regular(conn, conf: AppConfig, backend: LLMBackend, board: str
                 decision = "brief"      # 超配额的降为速览（补充轮连同已有专题一起计数）
             else:
                 feat_total += 1
+        if decision == "brief":
+            if brief_total >= conf.brief_cap:
+                capped += 1             # 速览满额：截掉（候选随后按落选清扫）
+                continue
+            brief_total += 1
         slot = t.get("slot") if decision == "feature" else None
         if slot == "headline" and has_headline:
             slot = "regular"            # 补充轮不夺已有头条
@@ -570,6 +578,8 @@ def _stage_editor_regular(conn, conf: AppConfig, backend: LLMBackend, board: str
         if cur.rowcount == 0:              # 撞 (issue_date,board,thread_key) 唯一索引
             if decision == "feature":
                 feat_total -= 1
+            else:
+                brief_total -= 1
             continue
         if decision == "feature":
             new_feat += 1
@@ -632,6 +642,8 @@ def _stage_editor_regular(conn, conf: AppConfig, backend: LLMBackend, board: str
              "notes": (result.get("notes") or "")[:120]}
     if supplement:
         stats["refill"] = f"补充 {features} 专题 {briefs} 速览"
+    if capped:
+        stats["capped"] = capped                    # 速览超上限被截掉的条数
     if sibling_block:
         stats["sibling_topics"] = sib_seen          # 选题时看到的兄弟版面选题数（0=先选方）
         if sib_dropped:

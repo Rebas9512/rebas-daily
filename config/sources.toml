@@ -728,7 +728,7 @@ enabled = true
 
 [[source]]
 id = "quanta"
-board = "data"
+board = "tech"   # 2026-12-07 自 data 版并入（砍数据/量化）
 name = "Quanta Magazine"
 type = "rss"
 endpoint = "https://www.quantamagazine.org/feed/"
@@ -1483,7 +1483,7 @@ endpoint = "https://rss.arxiv.org/rss/q-fin.TR+q-fin.PM+q-fin.ST+q-fin.CP"
 content = "abstract"
 fetch_interval_hours = 12
 prefilter = false           # ~20-40 篇/天体量小，不预筛直通 LLM 粗筛
-enabled = true
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用
 
 [[source]]
 id = "quantocracy"
@@ -1493,11 +1493,11 @@ type = "rss"
 endpoint = "https://feeds.feedburner.com/Quantocracy"
 content = "headline"
 fetch_interval_hours = 6
-enabled = true              # 聚合器，条目链向各从业者博客原文
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 聚合器，条目链向各从业者博客原文
 
 [[source]]
 id = "quantpedia"
-board = "quant"
+board = "finance"   # 2026-12-07 自 quant 版并入（砍数据/量化）
 name = "Quantpedia Blog"
 type = "rss"
 endpoint = "https://quantpedia.com/feed/"
@@ -1507,7 +1507,7 @@ enabled = true              # 策略研究摘要；服务器偶发 502，重试�
 
 [[source]]
 id = "alpha-architect"
-board = "quant"
+board = "finance"   # 2026-12-07 自 quant 版并入（砍数据/量化）
 name = "Alpha Architect"
 type = "rss"
 endpoint = "https://alphaarchitect.com/feed/"
@@ -1523,11 +1523,11 @@ type = "rss"
 endpoint = "https://robotwealth.com/feed/"
 content = "fulltext"
 fetch_interval_hours = 24
-enabled = true              # 低频（月更级）
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 低频（月更级）
 
 [[source]]
 id = "twosigma-articles"
-board = "quant"
+board = "finance"   # 2026-12-07 自 quant 版并入（砍数据/量化）
 name = "Two Sigma Articles"
 type = "rss"
 endpoint = "https://www.twosigma.com/articles/feed/"
@@ -1543,11 +1543,11 @@ type = "rss"
 endpoint = "https://www.cxoadvisory.com/feed/"
 content = "headline"
 fetch_interval_hours = 12
-enabled = true              # 研究摘要 teaser，正文付费墙
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 研究摘要 teaser，正文付费墙
 
 [[source]]
 id = "ft-alphaville"
-board = "quant"
+board = "finance"   # 2026-12-07 自 quant 版并入（砍数据/量化）
 name = "FT Alphaville"
 type = "rss"
 endpoint = "https://www.ft.com/alphaville?format=rss"
@@ -1557,7 +1557,7 @@ enabled = true              # 市场评论；部分付费墙
 
 [[source]]
 id = "risknet"
-board = "quant"
+board = "finance"   # 2026-12-07 自 quant 版并入（砍数据/量化）
 name = "Risk.net"
 type = "rss"
 endpoint = "https://www.risk.net/feeds/rss"
@@ -1567,7 +1567,7 @@ enabled = true              # 量化/风控产业新闻，付费墙 headline
 
 [[source]]
 id = "hedgeweek"
-board = "quant"
+board = "finance"   # 2026-12-07 自 quant 版并入（砍数据/量化）
 name = "Hedgeweek"
 type = "rss"
 endpoint = "https://hedgeweek.com/feed/"
@@ -1577,7 +1577,7 @@ enabled = true              # 对冲基金产业新闻
 
 [[source]]
 id = "gnews-quant"
-board = "quant"
+board = "finance"   # 2026-12-07 自 quant 版并入（砍数据/量化）
 name = "量化产业新闻 (via Google News)"
 type = "gnews_rss"
 endpoint = "https://news.google.com/rss/search?q=%22quantitative%20trading%22%20OR%20%22quant%20fund%22%20OR%20%22systematic%20trading%22&hl=en-US&gl=US&ceid=US:en"
@@ -1588,7 +1588,7 @@ enabled = true              # 兜底流：基金/人事/监管新闻。注：近
 
 [[source]]
 id = "aqr-gnews"
-board = "quant"
+board = "finance"   # 2026-12-07 自 quant 版并入（砍数据/量化）
 name = "AQR / Cliff Asness (via Google News)"
 type = "gnews_rss"
 endpoint = "https://news.google.com/rss/search?q=%22Asness%22+OR+%22AQR+Capital%22+when:7d&hl=en-US&gl=US&ceid=US:en"
@@ -1610,7 +1610,7 @@ type = "rss"
 endpoint = "https://www.marketsmedia.com/feed/"
 content = "abstract"
 fetch_interval_hours = 6
-enabled = true              # 市场结构/交易技术产业新闻，~3 条/天
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 市场结构/交易技术产业新闻，~3 条/天
 
 [[source]]
 id = "tradersmagazine"
@@ -1620,7 +1620,7 @@ type = "rss"
 endpoint = "https://www.tradersmagazine.com/feed/"
 content = "abstract"
 fetch_interval_hours = 6
-enabled = true              # 交易台/电子化交易专题与访谈，~2-3 条/天；
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 交易台/电子化交易专题与访谈，~2-3 条/天；
                             # 与 MarketsMedia 同集团但条目实测不重复；crypto 条目靠画像降权
 
 [[source]]
@@ -1631,7 +1631,7 @@ type = "rss"
 endpoint = "https://www.globaltrading.net/feed/"
 content = "abstract"
 fetch_interval_hours = 6
-enabled = true              # 买卖方交易部门人事/监管动态（ESMA 等），~2 条/天
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 买卖方交易部门人事/监管动态（ESMA 等），~2 条/天
 
 [[source]]
 id = "quantitativo"
@@ -1641,13 +1641,13 @@ type = "rss"
 endpoint = "https://www.quantitativo.com/feed"
 content = "fulltext"
 fetch_interval_hours = 24
-enabled = true              # 2026-07-08 扩源：周更级深度策略研究博客（带回测的完整
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 2026-07-08 扩源：周更级深度策略研究博客（带回测的完整
                             # write-up），feed 全文 ~1.7MB/3 条；Quantocracy 虽会聚合到
                             # 但仅 headline 级，直连拿全文材料，url_canonical 自动合并
 
 [[source]]
 id = "moontower"
-board = "quant"
+board = "finance"   # 2026-12-07 自 quant 版并入（砍数据/量化）
 name = "Moontower (Kris Abdelmessih)"
 type = "rss"
 endpoint = "https://moontower.substack.com/feed"
@@ -1664,7 +1664,7 @@ type = "rss"
 endpoint = "https://www.quantseeker.com/feed"
 content = "fulltext"
 fetch_interval_hours = 24
-enabled = true              # 2026-11-29 补位 r/quant：每周量化研究综述（Weekly Research Recap，新论文导读）
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 2026-11-29 补位 r/quant：每周量化研究综述（Weekly Research Recap，新论文导读）
                             # + 专题，~2 条/周
 
 # ---- 备选（实测活着但低频/边缘，需要再开）----
@@ -1698,7 +1698,7 @@ type = "rss"
 endpoint = "https://jonathankinlay.com/feed/"
 content = "fulltext"
 fetch_interval_hours = 48
-enabled = true              # 2026-11-29 复活：2026-09 恢复更新（此前"2026-05 后未更"），月更级
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 2026-11-29 复活：2026-09 恢复更新（此前"2026-05 后未更"），月更级
 
 [[source]]
 id = "numerai-forum"
@@ -1744,7 +1744,7 @@ endpoint = "https://rss.arxiv.org/rss/stat.ME+stat.AP"
 content = "abstract"
 fetch_interval_hours = 12
 prefilter = false           # ~40 篇/天，直通 LLM 粗筛
-enabled = true
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用
 
 [[source]]
 id = "towardsdatascience"
@@ -1754,7 +1754,7 @@ type = "rss"
 endpoint = "https://towardsdatascience.com/feed/"
 content = "abstract"
 fetch_interval_hours = 6
-enabled = true
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用
 
 [[source]]
 id = "kdnuggets"
@@ -1764,7 +1764,7 @@ type = "rss"
 endpoint = "https://www.kdnuggets.com/feed"
 content = "abstract"
 fetch_interval_hours = 12
-enabled = true
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用
 
 [[source]]
 id = "r-bloggers"
@@ -1774,7 +1774,7 @@ type = "rss"
 endpoint = "https://www.r-bloggers.com/feed/"
 content = "abstract"
 fetch_interval_hours = 12
-enabled = true              # 量大杂，靠粗筛压噪
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 量大杂，靠粗筛压噪
 
 [[source]]
 id = "gelman"
@@ -1784,11 +1784,11 @@ type = "rss"
 endpoint = "https://statmodeling.stat.columbia.edu/feed/"
 content = "fulltext"
 fetch_interval_hours = 8
-enabled = true              # 统计方法论主力，日更且高质
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 统计方法论主力，日更且高质
 
 [[source]]
 id = "flowingdata"
-board = "data"
+board = "design"   # 2026-12-07 自 data 版并入（砍数据/量化）
 name = "FlowingData"
 type = "rss"
 endpoint = "https://flowingdata.com/feed/"
@@ -1798,7 +1798,7 @@ enabled = true              # 可视化
 
 [[source]]
 id = "tabarena"
-board = "data"
+board = "repos"   # 2026-12-07 自 data 版并入（砍数据/量化）
 name = "TabArena 表格模型榜"
 type = "tabarena_leaderboard"
 endpoint = "https://huggingface.co/spaces/TabArena/leaderboard/raw/main/data/entrants_models/imputation_yes/splits_all/tasks_all/datasets_all/website_leaderboard.csv"
@@ -1809,7 +1809,7 @@ enabled = true              # 路径即子集坐标（entrants_models=模型池�
 
 [[source]]
 id = "netflix-tech"
-board = "data"
+board = "tech"   # 2026-12-07 自 data 版并入（砍数据/量化）
 name = "Netflix TechBlog"
 type = "rss"
 endpoint = "https://netflixtechblog.com/feed"
@@ -1819,7 +1819,7 @@ enabled = true
 
 [[source]]
 id = "meta-eng"
-board = "data"
+board = "tech"   # 2026-12-07 自 data 版并入（砍数据/量化）
 name = "Meta Engineering"
 type = "rss"
 endpoint = "https://engineering.fb.com/feed/"
@@ -1829,7 +1829,7 @@ enabled = true
 
 [[source]]
 id = "airbnb-eng"
-board = "data"
+board = "tech"   # 2026-12-07 自 data 版并入（砍数据/量化）
 name = "Airbnb Engineering"
 type = "rss"
 endpoint = "https://medium.com/feed/airbnb-engineering"
@@ -1839,7 +1839,7 @@ enabled = true
 
 [[source]]
 id = "spotify-eng"
-board = "data"
+board = "tech"   # 2026-12-07 自 data 版并入（砍数据/量化）
 name = "Spotify Engineering"
 type = "rss"
 endpoint = "https://engineering.atspotify.com/feed"
@@ -1849,7 +1849,7 @@ enabled = true
 
 [[source]]
 id = "pinterest-eng"
-board = "data"
+board = "tech"   # 2026-12-07 自 data 版并入（砍数据/量化）
 name = "Pinterest Engineering"
 type = "rss"
 endpoint = "https://medium.com/feed/pinterest-engineering"
@@ -1859,7 +1859,7 @@ enabled = true
 
 [[source]]
 id = "eugeneyan"
-board = "data"
+board = "tech"   # 2026-12-07 自 data 版并入（砍数据/量化）
 name = "Eugene Yan"
 type = "rss"
 endpoint = "https://eugeneyan.com/rss/"
@@ -1869,7 +1869,7 @@ enabled = true
 
 [[source]]
 id = "vickiboykis"
-board = "data"
+board = "tech"   # 2026-12-07 自 data 版并入（砍数据/量化）
 name = "Vicki Boykis"
 type = "rss"
 endpoint = "https://vickiboykis.com/index.xml"
@@ -1879,7 +1879,7 @@ enabled = true
 
 [[source]]
 id = "duckdb-blog"
-board = "data"
+board = "repos"   # 2026-12-07 自 data 版并入（砍数据/量化）
 name = "DuckDB Blog"
 type = "rss"
 endpoint = "https://duckdb.org/feed.xml"
@@ -1889,7 +1889,7 @@ enabled = true
 
 [[source]]
 id = "polars-blog"
-board = "data"
+board = "repos"   # 2026-12-07 自 data 版并入（砍数据/量化）
 name = "Polars Blog"
 type = "rss"
 endpoint = "https://pola.rs/rss.xml"
@@ -1899,7 +1899,7 @@ enabled = true
 
 [[source]]
 id = "dbt-blog"
-board = "data"
+board = "repos"   # 2026-12-07 自 data 版并入（砍数据/量化）
 name = "dbt Blog"
 type = "rss"
 endpoint = "https://www.getdbt.com/blog/feed.xml"
@@ -1915,7 +1915,7 @@ type = "rss"
 endpoint = "https://www.dataengineeringweekly.com/feed"
 content = "abstract"
 fetch_interval_hours = 24
-enabled = true              # 周更 newsletter，一期一条供交叉印证
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 周更 newsletter，一期一条供交叉印证
 
 [[source]]
 id = "seattledataguy"
@@ -1925,7 +1925,7 @@ type = "rss"
 endpoint = "https://seattledataguy.substack.com/feed"
 content = "abstract"
 fetch_interval_hours = 24
-enabled = true
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用
 
 [[source]]
 id = "joereis"
@@ -1935,7 +1935,7 @@ type = "rss"
 endpoint = "https://joereis.substack.com/feed"
 content = "fulltext"
 fetch_interval_hours = 24
-enabled = true              # 2026-11-29 补位 r/dataengineering：《Fundamentals of Data Engineering》作者，
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 2026-11-29 补位 r/dataengineering：《Fundamentals of Data Engineering》作者，
                             # 数据工程实践/行业观察（含年度 State of Data Engineering 调查），~1 条/周
 
 # ---- 备选（活着但停更/低频）----
@@ -2041,7 +2041,7 @@ enabled = false             # 日本 AI 实验室工程博客(英文)，月更�
 
 [[source]]
 id = "meituan-tech"
-board = "data"
+board = "tech"   # 2026-12-07 自 data 版并入（砍数据/量化）
 name = "美团技术团队"
 type = "rss"
 endpoint = "https://tech.meituan.com/rss.xml"
@@ -2232,7 +2232,7 @@ enabled = true              # 商业财经新闻最高奖（"财经界普利策"
 
 [[source]]
 id = "afa-news"
-board = "quant"
+board = "finance"   # 2026-12-07 自 quant 版并入（砍数据/量化）
 name = "American Finance Association"
 type = "rss"
 endpoint = "https://afajof.org/news/feed/"
@@ -2377,7 +2377,7 @@ kind = "paper"
 paywall = true
 fetch_interval_hours = 24
 pool_days = 30            # 顶刊池：落选候选保留 30 天（约一个刊期）
-enabled = true              # 金融顶刊。2026-07-07 Wiley RSS 开始拦 Hetzner IP（VPS 403、
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 金融顶刊。2026-07-07 Wiley RSS 开始拦 Hetzner IP（VPS 403、
                             # 本机 200，上线时曾放行）→ 切 OpenAlex 目录通道（同 AoS/JASA，
                             # created_date 时效口径，附赠摘要+被引信号，反而比 headline 厚）。
                             # 复活条件：换非数据中心出口可切回
@@ -2399,7 +2399,7 @@ kind = "paper"
 paywall = true
 fetch_interval_hours = 24
 pool_days = 30            # 顶刊池：落选候选保留 30 天（约一个刊期）
-enabled = true              # 金融三大刊之二（OUP）：实证资产定价主阵地
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 金融三大刊之二（OUP）：实证资产定价主阵地
 
 [[source]]
 id = "oa-jfe"
@@ -2412,7 +2412,7 @@ kind = "paper"
 paywall = true
 fetch_interval_hours = 24
 pool_days = 30            # 顶刊池：落选候选保留 30 天（约一个刊期）
-enabled = true              # 金融三大刊之三（Elsevier）：公司金融占比高，靠画像滤
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 金融三大刊之三（Elsevier）：公司金融占比高，靠画像滤
 
 [[source]]
 id = "oa-quantfin"
@@ -2425,7 +2425,7 @@ kind = "paper"
 paywall = true
 fetch_interval_hours = 24
 pool_days = 30            # 顶刊池：落选候选保留 30 天（约一个刊期）
-enabled = true              # 全刊对口画像（微观结构/组合/衍生品）。T&F RSS 按期更新
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 全刊对口画像（微观结构/组合/衍生品）。T&F RSS 按期更新
                             # 曾禁（tandf-quant-finance）→ OpenAlex 收录时间口径复活
 
 [[source]]
@@ -2439,7 +2439,7 @@ kind = "paper"
 paywall = true
 fetch_interval_hours = 24
 pool_days = 30            # 顶刊池：落选候选保留 30 天（约一个刊期）
-enabled = true              # 衍生品/随机分析顶刊（Wiley），~70 篇/年低量高信号
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 衍生品/随机分析顶刊（Wiley），~70 篇/年低量高信号
 
 [[source]]
 id = "oa-jpm"
@@ -2452,7 +2452,7 @@ kind = "paper"
 paywall = true
 fetch_interval_hours = 24
 pool_days = 30            # 顶刊池：落选候选保留 30 天（约一个刊期）
-enabled = true              # 从业者刊（因子/组合构建），学术刊与实务的桥，全刊对口画像
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 从业者刊（因子/组合构建），学术刊与实务的桥，全刊对口画像
 
 [[source]]
 id = "oa-jfqa"
@@ -2494,7 +2494,7 @@ endpoint = "https://api.openalex.org/works?filter=primary_location.source.id:S11
 content = "abstract"
 fetch_interval_hours = 24
 pool_days = 30            # 顶刊池：落选候选保留 30 天（约一个刊期）
-enabled = true              # 统计顶刊，官网 bot 墙 → OpenAlex 目录；双月刊+收录时间口径
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 统计顶刊，官网 bot 墙 → OpenAlex 目录；双月刊+收录时间口径
 
 [[source]]
 id = "oa-jasa"
@@ -2505,7 +2505,7 @@ endpoint = "https://api.openalex.org/works?filter=primary_location.source.id:S43
 content = "abstract"
 fetch_interval_hours = 24
 pool_days = 30            # 顶刊池：落选候选保留 30 天（约一个刊期）
-enabled = true              # 统计顶刊，tandfonline 403 → OpenAlex 目录；online-first ~20 篇/月
+enabled = false   # 2026-12-07 砍数据/量化：其余板块画像接不住，停用；原注# 统计顶刊，tandfonline 403 → OpenAlex 目录；online-first ~20 篇/月
 
 [[source]]
 id = "jmlr"

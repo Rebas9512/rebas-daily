@@ -1177,11 +1177,12 @@ def test_tabarena_registered_in_runner():
 
 
 def test_tabarena_source_configured():
-    """配置项自洽：data 板块、榜单型 content=headline、端点指向 models 子集的 CSV。"""
+    """配置项自洽：开源板块（2026-12-07 数据版砍掉后并入，原 data）、榜单型 content=headline、
+    端点指向 models 子集的 CSV。"""
     from rebas.config import load_sources
 
     src = next(s for s in load_sources() if s.id == "tabarena")
-    assert src.board == "data" and src.type == "tabarena_leaderboard"
+    assert src.board == "repos" and src.type == "tabarena_leaderboard"
     assert src.content == "headline" and src.enabled
     assert src.endpoint.endswith("/entrants_models/imputation_yes/splits_all"
                                  "/tasks_all/datasets_all/website_leaderboard.csv")

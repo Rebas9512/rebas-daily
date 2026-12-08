@@ -13,5 +13,5 @@ ${flagged}
 ## 全文
 ${body_md}
 
-## 只输出 JSON：
-{"changes": [{"before": "原句", "after": "改后的句子；删除时留空"}], "revised_body_md": "修订后的全文"}
+## 只输出 JSON（只回改动，不要回全文；代码按 before 在全文里逐字查找、替换成 after）：
+{"changes": [{"before": "原句，从全文里逐字照抄", "after": "改后的句子；整句删除时留空"}]}

@@ -88,6 +88,7 @@ class AppConfig:
     llm_search_roles: tuple[str, ...]
     llm_nosearch_roles: tuple[str, ...]
     publish_boards: tuple[str, ...]
+    retired_boards: dict
     window_hours: int
     paper_settle_hours: int
     screen_batch: int
@@ -95,6 +96,7 @@ class AppConfig:
     screen_cap: int
     editor_top: int
     feature_cap: int
+    brief_cap: int
     brief_length: int
     site_keep_days: int
     paper_fulltext_max_chars: int
@@ -143,6 +145,7 @@ def load_config() -> AppConfig:
         llm_search_roles=tuple(llm.get("search_roles", [])),
         llm_nosearch_roles=tuple(llm.get("nosearch_roles", [])),
         publish_boards=tuple(publish["boards"]),
+        retired_boards=dict(publish.get("retired_boards", {})),
         window_hours=int(publish.get("window_hours", 48)),
         paper_settle_hours=int(publish.get("paper_settle_hours", 0)),
         screen_batch=int(publish.get("screen_batch", 50)),
@@ -150,6 +153,7 @@ def load_config() -> AppConfig:
         screen_cap=int(publish.get("screen_cap", 400)),
         editor_top=int(publish.get("editor_top", 80)),
         feature_cap=int(publish.get("feature_cap", 4)),
+        brief_cap=int(publish.get("brief_cap", 10)),
         brief_length=int(publish.get("brief_length", 300)),
         site_keep_days=int(publish.get("site_keep_days", 7)),
         paper_fulltext_max_chars=int(publish.get("paper_fulltext_max_chars", 40_000)),
@@ -161,7 +165,7 @@ def load_config() -> AppConfig:
         research_stories_max=int(publish.get("research_stories_max", 0)),
         research_odds_max=int(publish.get("research_odds_max", 0)),
         research_odds_boards=tuple(publish.get("research_odds_boards",
-                                               ["finance", "tech", "quant"])),
+                                               ["finance", "tech"])),
         image_review_boards=tuple(publish.get("image_review_boards",
                                               ["art", "design"])),
         editor_sibling_boards=tuple(tuple(str(b) for b in group) for group in

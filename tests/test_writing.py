@@ -132,7 +132,9 @@ def test_think_anchor_cap_retries(tmp_path):
     be = _RoleBackend(thinks=[th, {**th, "anchor": {"id": "7"}}])
     stage_writer(conn, conf, be, "art", "艺术", "2026-01-01", log=lambda *_: None)
     think_prompts = [p for r, p in be.calls if r == "thinker"]
-    assert len(think_prompts) == 2 and "锚点 4 本期已经用满两次" in think_prompts[1]
+    # 2026-12-07：已满额的锚点在首次思考就写进提示词；模型仍硬用才重想
+    assert len(think_prompts) == 2
+    assert all("已用满两次的锚点：4" in p for p in think_prompts)
     prep = json.loads(conn.execute("SELECT prep FROM topics WHERE thread_key='k1'").fetchone()["prep"])
     assert prep["think"]["anchor"]["id"] == "7"
 
@@ -168,3 +170,30 @@ def test_failed_prep_retried_on_resume(tmp_path):
     assert not p2["main"].get("error") and p2["main"]["items"]
     assert p2["think"]["anchor"]["id"] == "13" and p2["plan"]["mode"] == "narrative"
     assert "error" not in p2["plan"]
+
+
+def test_think_capped_choices_upfront():
+    """首次思考就告诉主笔哪些锚点/想法本期已用满（省掉超额重想那次调用）。"""
+    used = [{"anchor": "4", "move": "版本史（追溯）", "claim": "x"},
+            {"anchor": "4", "move": "版本史", "claim": "y"},
+            {"anchor": "7", "move": "版本史", "claim": "z"},
+            {"anchor": "无", "move": "", "claim": ""}]
+    full_a, full_m = writing.capped_choices(used)
+    assert full_a == ["4"] and full_m == ["版本史"]
+    assert writing.capped_choices([]) == ([], [])
+
+
+def test_dehedge_apply_changes():
+    """去防御改由代码套用模型给的 before/after（不再整篇重抄）：逐字命中才替换，
+    整句删除后的空段收拢；找不到的、空的、未改的跳过。"""
+    body = "第一段。可能这会改变格局。\n\n需要指出的是，这仍有待观察。\n\n第三段。"
+    new, n = writing.apply_changes(body, [
+        {"before": "可能这会改变格局。", "after": "这会改变格局。"},
+        {"before": "需要指出的是，这仍有待观察。", "after": ""},
+        {"before": "原文里没有的句子。", "after": "x"},
+        {"before": "第三段。", "after": "第三段。"},
+        "非法条目",
+    ])
+    assert n == 2
+    assert new == "第一段。这会改变格局。\n\n第三段。"
+    assert writing.apply_changes(body, None) == (body, 0)

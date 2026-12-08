@@ -57,7 +57,11 @@ writer_brief = "gpt-5.6-sol"     # 速览 / 快讯：一期约 60 篇，量最�
 # 2026-07-04 板块拆分：学术只做论文（沉淀 48h 等 OpenAlex），其余板块做最新消息
 # 2026-07-04 加量化板块（论文+新闻混合：q-fin 论文自动沉淀，新闻最新）
 # 2026-07-05 加设计板块（产品/工业/平面，自 art 拆出）
-boards = ["academic", "repos", "tech", "data", "finance", "quant", "design", "art"]
+# 2026-12-07 砍掉数据、量化两个板块（用户定：一周额度仍超，砍板块+限总篇数）。源已分给别的版或停用，
+# 画像文件留着给往期渲染用；往期页面靠 retired_boards 继续出（见下）。
+boards = ["academic", "repos", "tech", "finance", "design", "art"]
+# 退役板块 → 停刊日（该日起不再出、不再渲染；之前的往期照常渲染，老链接不断）。不进导航。
+retired_boards = { data = "2026-12-08", quant = "2026-12-08" }
 window_hours = 96            # 取窗下限：published_at 距今不超过 N 小时（无发布时间的按 fetched_at 36h）
 paper_settle_hours = 48      # 论文沉淀期：kind=paper 发布满 N 小时才入刊
                              # 实测（2026-07-04）：OpenAlex 收录 arXiv ~26h 龄 0%、~50h 龄 100%；
@@ -66,7 +70,10 @@ screen_batch = 50            # 粗筛每批条数
 screen_min_score = 3         # 低于此分 → dropped（题录保留）
 screen_cap = 400             # 单期粗筛输入上限
 editor_top = 80              # 主编看粗筛分前 N 条
-feature_cap = 4              # 每板块 feature 硬上限（代码兜底）
+feature_cap = 2              # 每板块 feature 硬上限（代码兜底；含头条，不含经典栏目）。2026-12-07 4→2：
+                             # 额度按输出 token 计，一篇专题（主笔思考+版面+核查+撰写+去防御）约是速览的 7 倍
+brief_cap = 5                # 每板块 brief 硬上限（2026-12-07 新增，代码兜底：超出的按主编给的顺序截掉；
+                             # 超配额专题降速览也占这个名额）。全刊上限 = 板块数 ×（专题+速览上限）+ 经典栏目
 brief_length = 300           # 速览报道目标篇幅（字）——每条入选速览也出短报道页
 site_keep_days = 7           # 往期完整页面保留天数（相对最新一期）；更早的进归档只存目
                              # 渲染期生效，数据库不动——调大后 rebas render 可整体找回
@@ -76,7 +83,7 @@ paper_deepread_length = 1800       # 精读专题目标篇幅下限（字）：�
 paper_brief_fulltext_max_chars = 12000  # 论文类速览（brief）抓原文精读的截断上限（字符）；0 = 速览不精读回旧行为。
                                         # 比专题上限小：速览只需方法要点+关键结果，够抓到就好又省额度；
                                         # 缓存与专题共用（按较大上限抓一次），撰写速览时再裁到此上限
-refill_min_topics = 6              # 补充轮（publish --refill，收尾批用）：板块已有选题少于此数
+refill_min_topics = 4              # 2026-12-07 6→4（上限变成 2+5 后，6 几乎每天都触发补选）。补充轮（publish --refill，收尾批用）：板块已有选题少于此数
                                    # 且白天有新候选时，主编补选不重复的新选题；0=关闭补充轮
 research_facts_max = 6             # 调查补充（2026-07-06 新闻/repo，07-07 扩展论文）：材料薄的选题
                                    # 背调 agent 联网检索补充事实细节的每题条数上限；0=关闭。
@@ -88,9 +95,9 @@ research_odds_max = 2              # 相关盘口（2026-09-02）：背调 facts
                                    # （Polymarket/Kalshi 近 36h 条目）为新闻选题挑选相关盘口当
                                    # 辅助信源的每题条数上限；0=关闭。agent 只做"选择+一句关联"，
                                    # 赔率快照原文由代码逐字回填（防转录错数），不过背景审核
-research_odds_boards = ["finance", "tech", "quant"]  # 盘口池注入哪些板块的背调提示词
+research_odds_boards = ["finance", "tech"]  # 盘口池注入哪些板块的背调提示词
                                    # （艺术/设计等命中率过低的板块不白花 token）
-image_review_boards = ["art", "design", "repos", "tech", "data", "finance", "quant"]
+image_review_boards = ["art", "design", "repos", "tech", "finance"]
                                    # 撰写期图片审选（2026-07-07 艺术/设计；2026-11-07 扩到除学术外
                                    # 全板块——网页图库常混站点 logo/图标/二维码，Yahoo 页面图标曾占
                                    # 财经头图 6 成）：候选图下载后附给 writer（codex -i 多模态）实际

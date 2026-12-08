@@ -25,7 +25,7 @@ class TestPromptTemplates:
                                count=2, items_block="[1] ...\n[2] ...")
         assert '{"scores"' in screen and "覆盖全部 2 条" in screen
         editor = render_prompt("editor", board_name=p.name, issue_date="2026-07-03",
-                               count=2, profile_block=pb, feature_cap=4,
+                               count=2, profile_block=pb, feature_cap=4, brief_cap=5,
                                existing_block="（本期该板块尚无选题——常规选题轮）",
                                sibling_block="## 兄弟版面「商业」本期已定选题\n- x\n",
                                recent_threads_block="（空）", items_block="[1] ...")
@@ -925,6 +925,68 @@ class TestEditorSiblings:
                              load_profile("tech"), "科技", self.D)
         assert stats["sibling_topics"] == 0 and "sibling_dup_dropped" not in stats
         assert "留给对方" in backend.prompts[0]
+
+
+class TestEditorCaps:
+    """篇数上限（2026-12-07）：专题 feature_cap、速览 brief_cap 都由代码兜底——超配额专题降
+    速览且占速览名额，速览满额后按主编给的顺序截掉；补充轮连同已有选题一起计数；提示词带上限。"""
+
+    D = "2026-12-08"
+
+    def _conn(self, tmp_path, n=10):
+        from rebas import db as database
+        from rebas.collect.base import utcnow_iso
+        conn = database.init_db(tmp_path / "t.sqlite")
+        conn.execute("INSERT INTO issues (issue_date, status, updated_at)"
+                     " VALUES (?, 'pending', 'x')", (self.D,))
+        for i in range(n):
+            conn.execute(
+                "INSERT INTO raw_items (source_id, board, kind, url, url_canonical, title,"
+                " summary, fetched_at, status, signals) VALUES"
+                " ('s','academic','news',?,?,?,'摘要',?,'screened','{\"screen_score\": 6}')",
+                (f"https://x.com/{i}", f"https://x.com/{i}", f"条目{i}", utcnow_iso()))
+        conn.commit()
+        return conn, [r[0] for r in conn.execute("SELECT id FROM raw_items ORDER BY id")]
+
+    def _run(self, conn, topics, refill=False):
+        import dataclasses
+        import json
+
+        from rebas.agents.stages import stage_editor
+        from rebas.config import load_config, load_profile
+        conf = dataclasses.replace(load_config(), feature_cap=2, brief_cap=3, refill_min_topics=6)
+        backend = _FakeBackend(json.dumps({"topics": topics, "notes": "n"}, ensure_ascii=False))
+        s = stage_editor(conn, conf, backend, "academic", load_profile("academic"), "学术",
+                         self.D, refill=refill)
+        return s, backend
+
+    def test_caps_enforced_in_order(self, tmp_path):
+        conn, ids = self._conn(tmp_path)
+        topics = ([{"title": f"专题{i}", "thread_key": f"f{i}", "item_ids": [ids[i]],
+                    "decision": "feature", "slot": "headline" if i == 0 else None}
+                   for i in range(3)]
+                  + [{"title": f"速览{i}", "thread_key": f"b{i}", "item_ids": [ids[3 + i]],
+                      "decision": "brief"} for i in range(4)])
+        s, backend = self._run(conn, topics)
+        assert "专题）0~2 篇" in backend.prompts[0] and "最多 3 条" in backend.prompts[0]
+        rows = conn.execute("SELECT thread_key, decision FROM topics ORDER BY id").fetchall()
+        # 第三个专题降速览、占掉一个速览名额；后面的速览按顺序只留 2 条
+        assert [(r[0], r[1]) for r in rows] == [
+            ("f0", "feature"), ("f1", "feature"), ("f2", "brief"), ("b0", "brief"), ("b1", "brief")]
+        assert s["features"] == 2 and s["briefs"] == 3 and s["capped"] == 2
+
+    def test_refill_counts_existing(self, tmp_path):
+        import json
+        conn, ids = self._conn(tmp_path)
+        conn.execute("INSERT INTO topics (issue_date, board, title, thread_key, item_ids,"
+                     " decision, created_at) VALUES (?, 'academic', '旧速览', 'old',"
+                     " ?, 'brief', 'x')", (self.D, json.dumps([ids[0]])))
+        conn.commit()
+        topics = [{"title": f"补{i}", "thread_key": f"r{i}", "item_ids": [ids[1 + i]],
+                   "decision": "brief"} for i in range(4)]
+        s, _ = self._run(conn, topics, refill=True)
+        # 已有 1 条速览，上限 3 → 补充轮只能再进 2 条
+        assert s["briefs"] == 2 and s["capped"] == 2
 
 
 class TestEditorEmpty:

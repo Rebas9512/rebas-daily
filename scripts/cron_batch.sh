@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 备刊批次模型（达拉斯时间，见 README 部署段）：
 #   批1 00:01  翻牌今日刊 + 自愈 + 备明日刊(学术+艺术)   ← 慢内容，对隔天见刊最不敏感
-#   批2 05:00  备明日刊(开源+数据；累积带上批1板块=顺延其未完成的)
-#   批3 10:00  备明日刊(量化；累积带上批1-2板块)
+#   批2 05:00  备明日刊(开源；累积带上批1板块=顺延其未完成的)
+#   批3 10:00  备明日刊(设计；累积带上批1-2板块)   ← 2026-12-07 砍数据/量化，设计从批4挪来
 #   批4 15:00  备明日刊(全板块收尾：科技+商业 + 补齐之前批次失败的板块)  ← 美股收盘
 #   批5 20:00  兜底收尾：批4没做完(额度耗尽/中途失败)时补完剩余
 # 每批 ≈15-25 次 LLM 调用，正好落在 Codex 订阅的一个 5 小时额度窗口内。
@@ -49,10 +49,10 @@ case "$BATCH" in
     if [ -n "${DEPLOY_CMD:-}" ]; then $DEPLOY_CMD; fi
     $REBAS publish --date "$TOMORROW" --boards academic,art
     ;;
-  2) $REBAS publish --date "$TOMORROW" --boards academic,art,repos,data ;;
+  2) $REBAS publish --date "$TOMORROW" --boards academic,art,repos ;;
      # 累积带上批1板块：批1若因额度耗尽/失败没做完，这里顺延重试（做过的幂等跳过，
      # 空板块还能吃到本批新采集的候选）
-  3) $REBAS publish --date "$TOMORROW" --boards academic,art,repos,data,quant ;;
+  3) $REBAS publish --date "$TOMORROW" --boards academic,art,repos,design ;;
   4|5)
     # 批4=全板块收尾：科技+商业+扫尾，推进状态；--refill=补充轮，
     #   前三批备的板块若选题<refill_min_topics，用白天新采集的候选补选（选题够则不动）

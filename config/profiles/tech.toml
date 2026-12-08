@@ -28,6 +28,8 @@ weight = 4
 keywords = [
   "engineering", "infrastructure", "agent", "coding assistant",
   "developer", "deployment", "cost", "latency",
+  # 2026-12-07 数据版并入：大厂工程博客、推荐/搜索系统、ML 生产化
+  "engineering blog", "recommendation", "MLOps", "data platform",
 ]
 
 [[interest]]

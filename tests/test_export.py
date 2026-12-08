@@ -300,3 +300,36 @@ def test_math_rendering():
 
     out = _md("区间在 $5-$10 之间，约 $3,000。")
     assert "<math" not in out                              # 货币区间首尾门槛防误伤
+
+
+def test_export_retired_board(tmp_path):
+    """退役板块（2026-12-07 砍数据/量化）：停刊日之前的往期照常出页面、按原版面顺序排，
+    停刊日起不再出；站点导航只列在出的板块。"""
+    from rebas import db as database
+    from rebas.config import load_config
+    from rebas.render.export import export_web
+
+    conn = database.init_db(tmp_path / "t.sqlite")
+    for d in ("2026-01-01", "2026-01-02"):
+        conn.execute("INSERT INTO issues (issue_date, kind, status, updated_at)"
+                     " VALUES (?,'daily','written','x')", (d,))
+        for board in ("data", "finance"):
+            conn.execute(
+                "INSERT INTO raw_items (source_id, board, kind, url, url_canonical, title,"
+                " fetched_at) VALUES ('s',?,'article',?,?,'t',?)",
+                (board, f"http://x/{board}{d}", f"http://x/{board}{d}", d))
+            iid = conn.execute("SELECT max(id) FROM raw_items").fetchone()[0]
+            conn.execute(
+                "INSERT INTO topics (issue_date, board, title, thread_key, item_ids, decision,"
+                " created_at) VALUES (?,?,?,?,?,'brief','x')",
+                (d, board, f"{board}速览", f"{board}-{d}", json.dumps([iid])))
+    conn.commit()
+    conf = dataclasses.replace(load_config(), publish_boards=("tech", "finance"),
+                               retired_boards={"data": "2026-01-02"})
+    export_web(conn, conf, data_dir=tmp_path / "data")
+    site = json.loads((tmp_path / "data" / "site.json").read_text())
+    assert [b["id"] for b in site["boards"]] == ["tech", "finance"]          # 导航不列退役板块
+    old = json.loads((tmp_path / "data" / "issues" / "2026-01-01.json").read_text())
+    new = json.loads((tmp_path / "data" / "issues" / "2026-01-02.json").read_text())
+    assert [b["id"] for b in old["boards"]] == ["tech", "data", "finance"]  # 原版面顺序
+    assert [b["id"] for b in new["boards"]] == ["tech", "finance"]          # 停刊日起不出

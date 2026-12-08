@@ -32,6 +32,13 @@ weight = 3                  # 2026-08-27 奖项信号层：gnews-clark-medal/loe
 keywords = ["Nobel", "Clark Medal", "Loeb Awards", "laureate", "economist"]
 
 [[interest]]
+name = "量化投资与资管行业"
+weight = 3                  # 2026-12-07 量化版砍掉后并入：对冲基金/量化机构动态、因子与
+                            # 波动率研究里有市场含义的；纯方法论文与策略回测教程压低分
+keywords = ["quant", "hedge fund", "factor investing", "AQR", "Two Sigma",
+            "volatility", "asset management", "market structure"]
+
+[[interest]]
 name = "预测市场热门盘口"
 weight = 4                  # 2026-09-02 盘口线改法：polymarket-hot 全站流不限领域——大选/
                             # 地缘/宏观/科技与 AI 的重大押注盘只要有新闻价值都算（赔率=真金

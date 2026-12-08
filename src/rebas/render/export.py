@@ -354,15 +354,20 @@ def export_web(conn, conf: AppConfig, data_dir: Path | None = None) -> dict:
     issues_dir.mkdir(parents=True)
 
     source_names = {s.id: s.name for s in load_sources()}
-    boards_meta = []
-    for b in conf.publish_boards:
+    def _meta(b: str) -> dict:
         full = load_profile(b).name
-        boards_meta.append({
+        return {
             "id": b,
             "name": full.split("·")[0].strip(),  # "学术 · AI/ML" → "学术"
             "name_full": full,
             "en": _BOARD_EN.get(b, b.upper()),
-        })
+        }
+
+    # 站点导航只列在出的板块；退役板块（retired_boards：板块 → 停刊日）只在停刊日之前的
+    # 往期里照常出页面，老链接不断（2026-12-07 砍数据/量化）
+    boards_meta = [_meta(b) for b in conf.publish_boards]
+    retired_meta = [(_meta(b), cutoff) for b, cutoff in conf.retired_boards.items()
+                    if b not in conf.publish_boards]
 
     # 发布闸门：明日刊白天分批备好（cron 四批模型），但只有 issue_date ≤ 今天的期次
     # 才上站——达拉斯 00:00 的一次零 token render 就是"翻牌"动作
@@ -385,7 +390,11 @@ def export_web(conn, conf: AppConfig, data_dir: Path | None = None) -> dict:
         if issue_date not in kept:
             continue
         boards_ctx = []
-        for bm in boards_meta:
+        issue_boards = boards_meta + [bm for bm, cutoff in retired_meta if issue_date < cutoff]
+        if len(issue_boards) > len(boards_meta):   # 往期按原版面顺序排（_BOARD_EN 即原顺序）
+            order = list(_BOARD_EN)
+            issue_boards.sort(key=lambda bm: order.index(bm["id"]) if bm["id"] in order else len(order))
+        for bm in issue_boards:
             topics = conn.execute(
                 "SELECT * FROM topics WHERE issue_date=? AND board=? ORDER BY"
                 " CASE slot WHEN 'headline' THEN 0 ELSE 1 END, id",

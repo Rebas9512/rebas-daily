@@ -20,6 +20,7 @@ weight = 5
 keywords = [
   "graphic design", "branding", "typography", "visual identity",
   "logo", "rebrand", "poster", "type design",
+  "data visualization", "information design",   # 2026-12-07 数据版并入 FlowingData
 ]
 
 [[interest]]
