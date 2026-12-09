@@ -51,7 +51,7 @@ rebas prune --days 7          # 手动瘦身（publish 尾部也会自动跑）
 
 **额度**：Plus 订阅有两道额度——5 小时窗（`rate_limits.primary`）和**周窗**（`secondary`，10080 分钟，重置时刻按账号固定）。五批节律只照顾 5h 窗；周窗用满后所有批次都会挂，报错 `try again at <日期>` 能看出是哪一道。额度按 Codex 官方 token 计价消耗（输入 / 缓存 / 输出分别计价，各模型单价差几倍到几十倍），所以控额度靠三件事：角色分档（`[llm.roles]`：判断与长文 6.2-sol、执行层 6.1-terra、粗筛 6-luna）、篇数上限（`feature_cap` / `brief_cap`）、联网检索预算（`search_rules.md`）。查去向：VPS `.codex/sessions/**/*.jsonl` 每轮 `token_count` 事件带 primary / secondary 的 `used_percent` 与 token 明细，逐次差分即可归因到角色和批次。
 
-**周额度用满后的补刊**：批1 只自愈"今天"、批2~5 只备"明天"，重置前后的期次不会自动补，要手动。做法：VPS 用 backup API 快照 → 本机另一份 Codex 凭证在 worktree 里跑 `publish --date <日期>`（去掉 render）→ 逐表 diff 出 delta → VPS 持 `cron.lock` 定点写回（新增的合成条目重映射 id、只更新改了的列）→ `publish --date <日期>` 走 render 并部署。只缺少量稿子时，定点插入 articles + `rebas render` 即可，`render` 不拿锁。
+**周额度用满后的补刊**：批1 只自愈"今天"、批2~5 只备"明天"，重置前后的期次不会自动补，要手动。做法：VPS 用 backup API 快照 → 本机另一份 Codex 凭证在 worktree 里跑 `publish --date <日期>`（去掉 render）→ `scripts/backfill_diff.py` 逐表 diff 出 delta → VPS 持 `cron.lock` 跑 `scripts/backfill_apply.py` 定点写回（新增的合成条目重映射 id、只更新改了的列、有删除行即中止）→ `publish --date <日期>` 走 render 并部署。只缺少量稿子时，定点插入 articles + `rebas render` 即可，`render` 不拿锁。
 
 **慢车道采集**（每小时 :25，独立 cron）：`rebas collect --paced` 只跑 `pace_seconds > 0` 的源，串行抓取、源间隔 pace 秒——Reddit 等按 IP 严格限速的源（实测 ~1 请求/分钟，连发即 429）绝不能进批次采集的 8 线程并发池。到期判定与常规源共用 fetch_interval（Reddit 源 6h → 每天 4 次滴灌）；独立 `data/paced.lock`（批次的 cron.lock 会被 LLM 长任务占数小时，慢车道不等它）；日志 `data/logs/paced.log`。候选照常入池，出刊管线零感知。新增慢车道源只需在 sources.toml 配 `pace_seconds`。
 
